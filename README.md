@@ -55,6 +55,18 @@ npx skills add https://github.com/LatkoNazar/agents-workflow --skill init-agents
    ```
    *Агент підніме чистий Git worktree + клон твоєї dev-бази даних, напише код за суворим TDD, пройде рев'ю в чистому вікні, запустить `verify.sh` і зільє гілку.*
 
+### Як оновлювати систему в проектах, де вона вже встановлена
+Коли ви вносите правки в `agents-workflow` (нові скіли, оновлені субагенти чи хуки):
+- **Прямо в чаті будь-якого агента:**
+  ```text
+  /update-agents
+  ```
+- **Або в терміналі:**
+  ```bash
+  ./.agents/scripts/update-agents.sh
+  ```
+*Скрипт безпечно оновить скіли, підтягне нових субагентів і хуки, але ніколи не затре ваші кастомні налаштування бази даних чи `workflow.json`.*
+
 ---
 
 ## 2. Каталог скілів (`basic` та `addons`)
@@ -76,6 +88,7 @@ npx skills add https://github.com/LatkoNazar/agents-workflow --skill init-agents
 | **`/ui-from-reference <reference.png>`** | `Build UI 1:1 from screenshot using 0..100% coordinate grid & parallel cluster sub-agents` | Перенесення UI піксель-в-піксель за сіткою та кластерами. |
 | **`/handoff [next-focus]`** | `Save clean session state to a handoff file so you can /clear and keep <100k Smart Zone` | Збереження вижимки перед очищенням контексту. |
 | **`/find-skills <stack-or-topic>`** | `Search & install official skills for your stack (React, Next.js, FastAPI, etc.)` | Пошук зовнішніх скілів з екосистеми skills.sh під ваш стек. |
+| **`/update-agents [--global]`** | `Update installed skills, agent hooks, and scripts to the latest version from git` | Безпечне оновлення скілів, скриптів, нових субагентів та хуків у проекті. |
 | **`/codebase-design`** | `Deep Module architecture rules: narrow public facades, hidden internals, seams & locality` | Архітектурний гайд по Deep Modules та Seams. |
 | **`/improve-architecture [module]`** | `Audit codebase architecture: detect shallow horizontal layers and refactor into deep modules` | Аудит та рефакторинг роздутих шарів у глибокі модулі. |
 
@@ -111,6 +124,7 @@ npx skills add https://github.com/LatkoNazar/agents-workflow --skill init-agents
 │   ├── lint-ui.sh             # Опціональний детермінований UI-лінтер токенів та анти-слопу
 │   ├── ui-ref.py              # Накладання координатної сітки 0..100% та кропінг кластерів
 │   ├── setup-hooks.sh         # Автоналаштування хуків для Claude Code, Codex, Gemini, Cursor
+│   ├── update-agents.sh       # Оновлення скілів, скриптів та хуків з репозиторію
 │   ├── hook-pre-bash.sh       # PreToolUse: блокування деструктивних дій та ask на git push
 │   ├── hook-stop-verify.sh    # Stop-гейт: автоперевірка verify.sh --affected перед завершенням
 │   └── afk-loop.sh            # Автономний термінальний ранер (single / sequential / parallel DAG)

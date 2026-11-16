@@ -1,0 +1,47 @@
+---
+name: update-agents
+description: "Update installed skills, agent hooks, and scripts to the latest version from git."
+argument-hint: "[--global]"
+disable-model-invocation: true
+---
+
+# Update Project Agents (`/update-agents`)
+
+Keep your repository's skills, agent hooks, safety guards, and runner scripts synchronized with the latest version of `agents-workflow` without breaking your custom project configurations.
+
+---
+
+## When to Run
+
+- Whenever you update the upstream `agents-workflow` repository.
+- When new sub-agent personas (e.g. `security-auditor`, `web-performance-auditor`) are added.
+- When safety hooks or verification scripts are improved.
+
+---
+
+## What It Updates (Safely)
+
+1. **Skills:** Pulls the latest `SKILL.md` definitions into your project (or globally if `--global` is passed) via `npx -y skills add https://github.com/LatkoNazar/agents-workflow --all -y`.
+2. **Core Safety & Runner Scripts:** Updates `setup-hooks.sh`, `hook-pre-bash.sh`, `hook-stop-verify.sh`, `ui-ref.py`, and `update-agents.sh` in `.agents/scripts/`.
+3. **New Agent Personas:** Automatically copies any newly added sub-agents from templates into `.agents/agents/` (never overwriting agents you have customized).
+4. **Agent Hooks Sync:** Re-runs `setup-hooks.sh` to ensure **Claude Code** (`.claude/settings.json`), **Codex CLI** (`.codex/hooks.json`), **Gemini CLI** (`.gemini/settings.json`), and **Cursor** (`.cursor/hooks.json`) have the latest hook rules.
+5. **Never Overwrites Project Config:** Leaves your `.agents/workflow.json`, database configurations, and custom verification rules in `verify.sh` intact.
+
+---
+
+## Execution
+
+Run the updater script in the target repository root:
+
+```bash
+if [[ -x "./.agents/scripts/update-agents.sh" ]]; then
+  ./.agents/scripts/update-agents.sh
+else
+  npx -y skills add https://github.com/LatkoNazar/agents-workflow --all -y
+  if [[ -x "./.agents/scripts/setup-hooks.sh" ]]; then
+    ./.agents/scripts/setup-hooks.sh
+  fi
+fi
+```
+
+Report the updated components and newly available skills/sub-agents back to the user.
