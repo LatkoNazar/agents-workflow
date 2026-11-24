@@ -3,8 +3,11 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_DIR="$ROOT_DIR/skills"
+RULES_DIR="$ROOT_DIR/rules"
+TEMPLATE_RULES_DIR="$ROOT_DIR/skills/basic/aw-init-agents/templates/rules"
 HAS_ERRORS=false
 SKILL_COUNT=0
+RULE_COUNT=0
 
 while IFS= read -r -d '' file; do
   SKILL_COUNT=$((SKILL_COUNT + 1))
@@ -27,15 +30,34 @@ while IFS= read -r -d '' file; do
   echo "✅ Valid skill: $rel"
 done < <(find "$SKILLS_DIR" -name "SKILL.md" -print0 | sort -z)
 
-for script in "$ROOT_DIR"/skills/basic/init-agents/templates/scripts/*.sh; do
+for rule_dir in "$RULES_DIR" "$TEMPLATE_RULES_DIR"; do
+  [[ -d "$rule_dir" ]] || continue
+  while IFS= read -r -d '' file; do
+    RULE_COUNT=$((RULE_COUNT + 1))
+    rel="${file#"$ROOT_DIR"/}"
+    if [[ ! -s "$file" ]]; then
+      echo "❌ Empty rule file: $rel" >&2
+      HAS_ERRORS=true
+      continue
+    fi
+    echo "✅ Valid rule: $rel"
+  done < <(find "$rule_dir" -name "*.md" -print0 | sort -z)
+done
+
+for script in "$ROOT_DIR"/skills/basic/aw-init-agents/templates/scripts/*.sh; do
   rel="${script#"$ROOT_DIR"/}"
   bash -n "$script"
   echo "✅ Valid bash syntax: $rel"
 done
 
-for pyscript in "$ROOT_DIR"/skills/basic/init-agents/templates/scripts/*.py; do
+PYTHON_CMD="python3"
+if ! command -v python3 >/dev/null 2>&1 || ! python3 -V >/dev/null 2>&1; then
+  PYTHON_CMD="python"
+fi
+
+for pyscript in "$ROOT_DIR"/skills/basic/aw-init-agents/templates/scripts/*.py; do
   rel="${pyscript#"$ROOT_DIR"/}"
-  PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile "$pyscript"
+  PYTHONDONTWRITEBYTECODE=1 $PYTHON_CMD -m py_compile "$pyscript"
   echo "✅ Valid python syntax: $rel"
 done
 
@@ -44,7 +66,7 @@ if [[ -z "$NODE_BIN" && -x "/home/nazar/.local/share/zed/node/node-v24.22.1-linu
   NODE_BIN="/home/nazar/.local/share/zed/node/node-v24.22.1-linux-x64/bin/node"
 fi
 
-for mjsscript in "$ROOT_DIR"/skills/basic/init-agents/templates/scripts/*.mjs; do
+for mjsscript in "$ROOT_DIR"/skills/basic/aw-init-agents/templates/scripts/*.mjs; do
   [[ -e "$mjsscript" ]] || continue
   rel="${mjsscript#"$ROOT_DIR"/}"
   if [[ -z "$NODE_BIN" ]]; then
@@ -61,4 +83,4 @@ if [[ "$HAS_ERRORS" == "true" ]]; then
 fi
 
 echo ""
-echo "All $SKILL_COUNT skills and template scripts validated successfully!"
+echo "All $SKILL_COUNT skills, $RULE_COUNT rules, and template scripts validated successfully!"
