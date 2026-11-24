@@ -39,7 +39,7 @@ Why horizontal slicing fails: if an integration or contract assumption is wrong 
      - `mode`: `afk` (autonomous worktree agent can execute without human intervention) or `hitl` (requires human-in-the-loop taste/UX review)
      - `blocked_by`: list of ticket IDs that must reach `done` before this ticket can start (`[]` if unblocked)
 3. **Present the DAG to the User for Approval:**
-   Show a concise summary table and Mermaid DAG (`flowchart LR`) of the proposed vertical slices and their `blocked_by` edges. Ask the user to confirm before writing the tickets.
+   Show a concise summary table and Mermaid DAG (`flowchart LR`) of the proposed vertical slices and their `blocked_by` edges. Ask the user whether to approve and publish the tickets, adjust the slicing or dependencies, or revisit the PRD. Wait for approval before writing the tickets, and show any revised DAG for confirmation.
 4. **Publish Tickets to Configured Kanban:**
    - **If `kanban.provider == "local"`:** Write one Markdown file per ticket in `.agents/tickets/<NNN>-<slug>.md` using the template below.
    - **If `kanban.provider == "github"`:** Create issues via `gh issue create` in dependency order, applying `ready-for-agent` and `afk`/`hitl` labels.
@@ -75,4 +75,4 @@ Describe the user-observable behavior this slice makes work from start to finish
 - [ ] Full `./.agents/scripts/verify.sh` passes with zero errors
 ```
 
-5. **Memento Checkpoint (`clear > compact`):** Once all tickets are saved to disk/tracker, remind the user to run `/clear` before executing `/implement` (or running `./.agents/scripts/afk-loop.sh`) so implementation starts in a 100% clean <100k Smart Zone context.
+5. **Implementation Checkpoint:** Share the published ticket links and recommend the first unblocked ticket. Ask which ticket to start or whether to pause. If the user already explicitly approved starting a specific ticket from the approved DAG, proceed with it after publication. Offer `/handoff` if the current context is crowded.

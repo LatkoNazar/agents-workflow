@@ -24,6 +24,15 @@ STANDARD_HOOKS_PAYLOAD='{
             "command": "./.agents/scripts/hook-pre-bash.sh"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./.agents/scripts/hook-pre-edit.sh"
+          }
+        ]
       }
     ],
     "Stop": [
@@ -50,6 +59,15 @@ GEMINI_HOOKS_PAYLOAD='{
             "command": "./.agents/scripts/hook-pre-bash.sh"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./.agents/scripts/hook-pre-edit.sh"
+          }
+        ]
       }
     ],
     "AfterAgent": [
@@ -73,7 +91,7 @@ ensure_agent_hook_file() {
   mkdir -p "$(dirname "$file_path")"
 
   if [[ -f "$file_path" ]]; then
-    if grep -q "hook-pre-bash.sh" "$file_path" 2>/dev/null; then
+    if grep -q "hook-pre-bash.sh" "$file_path" 2>/dev/null && grep -q "hook-pre-edit.sh" "$file_path" 2>/dev/null; then
       echo "✅ [$agent_name] Hooks already configured in $2"
       return 0
     fi

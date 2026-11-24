@@ -99,6 +99,8 @@ Ensure the core workflow skills exist in `.agents/skills/` (and are linked into 
 - `find-skills`
 - `grill-me`
 - `handoff`
+- `orchestrate-work`
+- `lint-comments`
 - `antislop`
 - `ui-from-reference`
 - `to-spec`
@@ -107,6 +109,7 @@ Ensure the core workflow skills exist in `.agents/skills/` (and are linked into 
 - `ddd`
 - `code-review`
 - `implement`
+- `dashboard`
 - `codebase-design`
 - `improve-architecture`
 
@@ -137,15 +140,17 @@ Using the templates in `./templates/` as your baseline, customize and write the 
 
 4. **`.agents/scripts/verify.sh`** (from `templates/scripts/verify.sh`, `chmod +x`):
    - Customized to the project's actual stack.
+   - Follow `lint-comments` to configure and test the project's language-aware comment adapter. Report any stack that still lacks parser coverage.
    - Runs in strict vertical order:
      1. Module boundary check (no cross-imports into another module's `internal/`).
      2. Backend integration/facade tests against the sandbox DB/services.
      3. Contract export & frontend client/mock codegen (if multi-language / full-stack).
      4. Frontend typecheck (`tsc --noEmit`), linter, and feature tests.
 
-5. **`.agents/scripts/afk-loop.sh`** (from `templates/scripts/afk-loop.sh`, `chmod +x`):
-   - Terminal orchestrator for AFK execution (`./.agents/scripts/afk-loop.sh [ticket-id | --all]`).
-   - Supports `single-ticket`, `sequential-with-review`, and `parallel-dag-with-review` across unblocked `AFK` tickets using the CLI commands and models configured in `.agents/workflow.json`.
+5. **`.agents/scripts/afk-loop.sh`, `.agents/scripts/runtime-state.sh` & `.agents/scripts/dashboard.mjs`** (from `templates/scripts/`, `chmod +x`):
+   - `afk-loop.sh`: Terminal orchestrator for AFK execution (`./.agents/scripts/afk-loop.sh [ticket-id | --all]`). Supports `single-ticket`, `sequential-with-review`, and `parallel-dag-with-review` across unblocked `AFK` tickets using the CLI commands and models configured in `.agents/workflow.json`, emitting live telemetry to `.agents/runtime/<ticket-id>.json`.
+   - `runtime-state.sh`: Shared atomic telemetry writer called by `worktree-up.sh`, `verify.sh`, `worktree-down.sh`, and `afk-loop.sh` to keep `.agents/runtime/<ticket-id>.json` updated even from inside isolated worktrees.
+   - `dashboard.mjs`: Zero-dependency read-only live web UI (`node ./.agents/scripts/dashboard.mjs`) visualizing the ticket DAG, critical path, complexity metrics, active worktrees, Smart Zone telemetry, and a branch/worktree graph switcher.
 
 6. **Focused Sub-Agents in `.agents/agents/*.md`** (from `templates/agents/*.md`):
    - Generate `explorer.md`, `implementer.md`, `tester.md`, `reviewer.md`, `merger.md`, `security-auditor.md`, `web-performance-auditor.md`, plus any agreed domain-specific sub-agents.
@@ -153,16 +158,17 @@ Using the templates in `./templates/` as your baseline, customize and write the 
    - Symlink or copy `.agents/agents/*.md` into `.claude/agents/` so Claude Code, Antigravity, and other tools discover them natively.
 
 7. **Agent Hooks Auto-Setup (`setup-hooks.sh`) & Chrome DevTools MCP (`.mcp.json`)**:
-   - Copy `hook-pre-bash.sh`, `hook-stop-verify.sh`, and `setup-hooks.sh` from `templates/scripts/` into `.agents/scripts/` (`chmod +x`).
+   - Copy `hook-pre-bash.sh`, `hook-pre-edit.sh`, `hook-stop-verify.sh`, `runtime-state.sh`, and `setup-hooks.sh` from `templates/scripts/` into `.agents/scripts/` (`chmod +x`).
    - Run `./.agents/scripts/setup-hooks.sh`: it checks if native agent hooks exist for **Claude Code** (`.claude/settings.json`), **Codex CLI** (`.codex/hooks.json`), **Gemini CLI** (`.gemini/settings.json`), and **Cursor** (`.cursor/hooks.json`), and creates/merges all 4 simultaneously if missing:
      - **`PreToolUse` (`hook-pre-bash.sh`):** Hard-blocks (`deny`) destructive commands (`git push --force`, `git reset --hard`, `git clean -f`, `git add .env`, `rm -rf ..`) and prompts the user (`ask`) before any normal `git push` so you always control remote pushes.
+     - **`PreToolUse` (`hook-pre-edit.sh` — Ticket-First Gate):** Hard-blocks (`deny`) source code edits unless at least one `.agents/tickets/*.md` file has `status: in-progress` (while always allowing edits to `.agents/*`, docs, and agent config files).
      - **`Stop` (`hook-stop-verify.sh`):** Automatically runs `./.agents/scripts/verify.sh --affected` when code was modified before allowing the agent to finish its turn.
    - If the project has a frontend and `browserMcp.enabled == true`, create or merge `chrome-devtools` (`npx -y chrome-devtools-mcp@latest --headless --isolated`) into `.mcp.json` at the repo root.
 
 8. **Kanban Directories & Glossary**:
    - If `kanban.provider == "local"`, create `.agents/specs/` and `.agents/tickets/`.
    - Create or update `GLOSSARY.md` at the repo root with core domain terms discovered during reconnaissance.
-   - Ensure `.worktrees/` is added to `.gitignore`.
+   - Ensure `.worktrees/` and `.agents/runtime/` are added to `.gitignore`.
 
 9. **Concise `AGENTS.md`** (from `templates/AGENTS.md.tpl`):
    - Create or update `AGENTS.md` at the repository root (supported natively by Claude Code, Codex, Antigravity, Cursor, and Windsurf—no duplicate `CLAUDE.md` needed).

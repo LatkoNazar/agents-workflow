@@ -42,9 +42,8 @@ done
 if [[ -n "$TEMPLATES_DIR" ]]; then
   echo "📂 Found updated templates at: $TEMPLATES_DIR"
 
-  # Sync core scripts (preserve custom user edits in verify.sh / worktree-up.sh if they exist)
   mkdir -p "$REPO_ROOT/.agents/scripts"
-  for s in hook-pre-bash.sh hook-stop-verify.sh setup-hooks.sh ui-ref.py update-agents.sh lint-ui.sh; do
+  for s in hook-pre-bash.sh hook-pre-edit.sh hook-stop-verify.sh runtime-state.sh setup-hooks.sh ui-ref.py update-agents.sh lint-ui.sh dashboard.mjs; do
     if [[ -f "$TEMPLATES_DIR/scripts/$s" ]]; then
       cp "$TEMPLATES_DIR/scripts/$s" "$REPO_ROOT/.agents/scripts/$s"
       chmod +x "$REPO_ROOT/.agents/scripts/$s" 2>/dev/null || true

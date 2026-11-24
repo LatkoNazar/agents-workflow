@@ -161,4 +161,13 @@ if [[ -f "$WT_DIR/.env" ]]; then
   fi
 fi
 
+if [[ -x "$REPO_ROOT/.agents/scripts/runtime-state.sh" ]]; then
+  "$REPO_ROOT/.agents/scripts/runtime-state.sh" "$TICKET_ID" "worktree-up" 0 0 "Worktree & sandbox ready" || true
+fi
+
+TICKET_FILE="$REPO_ROOT/.agents/tickets/${TICKET_ID}.md"
+if [[ -f "$TICKET_FILE" ]] && grep -qE '^status:[[:space:]]*ready-for-agent([[:space:]]|$)' "$TICKET_FILE"; then
+  sed -i -E 's/^status:[[:space:]]*ready-for-agent([[:space:]]|$)/status: in-progress\1/' "$TICKET_FILE" || true
+fi
+
 echo "✅ Worktree + Full Dev Sandbox ready at: $WT_DIR"

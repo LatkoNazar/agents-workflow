@@ -83,4 +83,8 @@ if [[ "$DELETE_BRANCH" == "true" ]] && git show-ref --verify --quiet "refs/heads
   git branch -D "$BRANCH_NAME" >/dev/null 2>&1 || true
 fi
 
+if [[ -x "$REPO_ROOT/.agents/scripts/runtime-state.sh" ]]; then
+  "$REPO_ROOT/.agents/scripts/runtime-state.sh" "$TICKET_ID" "done" 0 0 "Worktree torn down" || true
+fi
+
 echo "✅ Sandbox & Worktree '$TICKET_ID' completely removed."

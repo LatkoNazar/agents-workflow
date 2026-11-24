@@ -83,13 +83,9 @@ Breaking any Hard Gate rule is an automatic **FAIL**:
 - **Zero Decorative Emojis in UI:** Never use `🚀`, `✨`, `🔥`, `💡` as UI icons or bullets.
 
 ### D. Code Comment Hygiene (`antislop-code`)
-- **FORBIDDEN Comment Patterns:**
-  - Decorative ASCII banners/dividers (`// ====================`, `// ---- ROUTES ----`)
-  - Step-by-step workflow narration (`// Step 1: Validate`, `// Step 2: Save`, `// Step 3: Return`)
-  - Restating the obvious line or function signature (`// Initialize count` above `let count = 0`)
-  - Empty category labels (`// Main logic`, `// Helper function`) and vague TODOs (`// TODO: improve later`)
-  - Decorative emojis in comments (`// 🚀 Fast path`, `// ✅ Done`) and closing brace markers (`} // end if`)
-- **ALLOWED Comments:** Keep only 1–2 short lines explaining **WHY** (non-obvious business constraints, protocol quirks, security invariants, or workarounds).
+- Do not add prose comments to source code, tests, or scripts, including inline explanations, banners, commented-out code, and TODOs. Use names, types, and tests to express intent. Keep durable rationale in project documentation and follow-up work in tickets.
+- Preserve required license headers and tool or runtime directives. Existing restrictions on suppression directives still apply.
+- Remove stale comments in changed code after preserving any still-valid constraints. Keep cleanup local to the change.
 
 ---
 
@@ -139,6 +135,6 @@ To enforce design tokens and anti-slop rules deterministically at **0 prompt tok
 
 Before finishing any UI or code task, verify all items pass:
 
-- [ ] **Hard Gate PASS:** Zero dead controls (`href="#"` / empty `onClick`), zero UI mocks/placeholders (sandbox DB seeded instead), all 3 states (Empty/Loading/Error) implemented, zero fluff subtitles/em-dashes/buzzwords/generic CTAs, mobile & flex overflow clean (`min-w-0`, `tabular-nums`, no `transition-all`), semantics & `:focus-visible` verified, zero AI-slop code comments.
+- [ ] **Hard Gate PASS:** Zero dead controls (`href="#"` / empty `onClick`), zero UI mocks/placeholders (sandbox DB seeded instead), all 3 states (Empty/Loading/Error) implemented, zero fluff subtitles/em-dashes/buzzwords/generic CTAs, mobile & flex overflow clean (`min-w-0`, `tabular-nums`, no `transition-all`), semantics & `:focus-visible` verified, zero new prose comments in code.
 - [ ] **Purpose-Gate PASS:** No card-in-card nesting, no unmotivated gradients/glows, no eyebrow pills, no single-word headline highlights, no decorative arrow/sparkle spam.
 - [ ] **Live Browser & Reference Gate PASS (`chrome-devtools-mcp` / Playwright):** Page rendered at Desktop (`1440x900`) and Mobile (`390x844`) with `0` Console/Network errors, zero horizontal overflow or bounding-box collisions, interactive controls clicked through, and visual layout verified against the project's Golden Exemplar or `reference.png`.

@@ -17,10 +17,17 @@ Supports **two execution engines** automatically:
 
 ## Process for Native Sub-Agent Execution
 
+The user-facing session owns the brief, task state, and decisions. Delegate implementation edits, test execution, code review, and integration. If no worker can run, report the blocker and retain the brief.
+
+On each handoff, pass the ticket and acceptance criteria, worktree path, base and candidate commit IDs, and any prior findings the worker needs. Ask workers to return the commit they acted on, a verdict, evidence paths, and any blocking findings. Keep raw logs and full diffs in the worktree. Tester and Reviewer results apply to the candidate commit they inspected. If the candidate changes, send it through both gates again.
+
+> **Optional Live Telemetry:** During execution, the orchestrator or workers may update `.agents/runtime/<ticket-id>.json` (`ticket_id`, `phase`, `attempt`, `max_attempts`, `context_tokens`, `smart_zone_limit`, `updated_at`, `last_message`, `log_tail`) so `/dashboard` displays live phase transitions and Smart Zone usage.
+
 ### Step 1: Resolve Target Ticket(s)
 - Read `.agents/workflow.json` and check `.agents/tickets/` (or configured Kanban tracker).
 - If the user passed a `<ticket-id>`, verify its `blocked_by` dependencies are `done`.
-- If the user passed `--all` (or no argument), find all unblocked tickets marked `status: ready-for-agent` (up to `maxParallelWorktrees`).
+- If the user explicitly requested the queue or passed `--all`, find all unblocked tickets marked `status: ready-for-agent` (up to `maxParallelWorktrees`).
+- If no argument was provided, use the ready ticket already identified in the conversation. If there is no clear target, ask for the ticket ID.
 
 ### Step 2: Spin Up Isolated Worktree + Cloned Docker Dev Sandbox
 For each active `<ticket-id>`, run:
@@ -40,7 +47,7 @@ Dispatch a fresh sub-agent rooted at `.worktrees/wt-<ticket-id>` with the instru
 Dispatch a fresh sub-agent with the instructions from `.agents/agents/tester.md`:
 - Inspect `git diff main...HEAD` inside `.worktrees/wt-<ticket-id>`.
 - Select and run the appropriate verification tier (`--affected` + neighboring module callers + E2E smoke tests if public facades/UI changed).
-- Absorb all raw test logs in its own context window and return only `TEST_VERDICT: PASSED` or `TEST_VERDICT: FAILED` with a concise 5–10 line root-cause diagnosis.
+- Keep raw test logs in the worktree. Return `TEST_VERDICT: PASSED` or `TEST_VERDICT: FAILED` with the commit ID, evidence paths, and a short diagnosis if the check failed.
 - If `TEST_VERDICT: FAILED`, pass the diagnosis to a fresh Implementer sub-agent and repeat.
 
 ### Step 5: Spawn Reviewer Sub-Agent (Fresh Context)
@@ -48,8 +55,10 @@ Dispatch a fresh sub-agent with the instructions from `.agents/agents/reviewer.m
 - Inspect `git diff main...HEAD` inside `.worktrees/wt-<ticket-id>`.
 - If `REVIEW_DECISION: CHANGES_REQUESTED`, send the exact feedback to a fresh Implementer sub-agent and re-verify (up to `maxReviewIterations`).
 
-### Step 6: Spawn Merger Sub-Agent & Destroy Sandbox
-Once `REVIEW_DECISION: APPROVED`:
+### Step 6: Confirm Delivery & Spawn Merger Sub-Agent
+Once `REVIEW_DECISION: APPROVED`, share the verified commit, acceptance results, and evidence. In the interactive flow, ask whether to proceed with the configured PR or merge step, revise the result, or inspect the evidence. Wait for the user to approve the verified commit. If they request a change, return to the Implementer and repeat the verification and delivery checkpoint for the new commit.
+
+After approval:
 - Merge `feat/<ticket-id>` into the base branch (or open a PR if `mergeStrategy == "pr"`).
 - Run `./.agents/scripts/verify.sh --full` on the base branch to verify full integration.
 - Mark the ticket as `done` in `.agents/tickets/<ticket-id>.md` (or tracker).

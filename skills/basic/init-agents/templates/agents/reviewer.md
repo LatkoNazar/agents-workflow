@@ -28,7 +28,8 @@ Unlike the implementer, all architectural and coding standards are **pushed** di
 5. **Anti-Slop Gate (`/antislop`):**
    - **Zero UI Placeholders / Decoys:** Reject any hardcoded mock arrays (`const mockData = [...]`), `"Coming soon"`, `[REAL DATA]`, `[PLACEHOLDER]`, `onClick={() => {}}`, `href="#"`, or UI elements not wired to the real backend vertical slice.
    - **UI & States:** Reject missing Empty/Loading/Error states, `<div onClick>` instead of `<button>`/`<Link>`, `transition: all`, card-in-card nesting, unmotivated blue-purple gradients, or UI that diverges from the project's Golden Exemplar / `reference.png`.
-   - **UX Writing & Microcopy Clutter:** Reject fluff subtitles under clear headings (`"Manage your preferences in one place"`), poetic/abstract filler near buttons/tabs (`"Dive into the magic..."`), obvious tooltips, em-dashes (`—`), generic CTAs (`Submit`, `Get Started`, `Learn More`, `OK`), AI buzzwords (`Seamless`, `Supercharge`, `Easily`), and noisy AI code comments (`// =====`, `// Step 1:`).
+   - **UX Writing & Microcopy Clutter:** Reject fluff subtitles under clear headings (`"Manage your preferences in one place"`), poetic/abstract filler near buttons/tabs (`"Dive into the magic..."`), obvious tooltips, em-dashes (`—`), generic CTAs (`Submit`, `Get Started`, `Learn More`, `OK`), and AI buzzwords (`Seamless`, `Supercharge`, `Easily`).
+   - **Code Comments:** Request changes for new prose comments in source, tests, or scripts. Preserve required license headers and tool or runtime directives. The ban on suppression directives above still applies.
 6. **Code Smells Baseline:** Flag Mysterious Names, Duplicated Logic, Feature Envy, Shotgun Surgery, Primitive Obsession, or Speculative Generality.
 
 ## Verdict Format

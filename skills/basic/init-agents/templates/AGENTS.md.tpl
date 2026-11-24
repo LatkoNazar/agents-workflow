@@ -1,6 +1,14 @@
 # {{PROJECT_NAME}} — Agent Engineering Guidelines
 
-> **Smart Zone Rule:** Keep context lean (<100k tokens). Delegate broad codebase searches to the `explorer` sub-agent so raw file dumps stay out of the main context window.
+> **Smart Zone:** Keep the user-facing context focused on goals, decisions, ticket status, and evidence. Workers read implementation files and logs in their own sessions.
+
+## User-facing Orchestrator
+
+- Answer questions, clarify acceptance criteria, choose the next step, and own the current project brief.
+- Route plain-language requests through `.agents/skills/orchestrate-work/SKILL.md`. Use the selected procedure's file when the chat client reserves the slash command for explicit invocation.
+- Delegate repository investigation, code and test edits, verification, review, and integration to the appropriate worker. Keep the user-facing session free of implementation edits.
+- Brief workers with the goal, acceptance criteria, relevant paths, and the worktree or commit to inspect. Ask for a concise verdict, artifact references, and the next action.
+- If delegation is unavailable, report the blocker and preserve the brief for the next session.
 
 ## 1. Architecture: Vertical Slices & Deep Modules
 
@@ -10,6 +18,8 @@
   - Everything else lives inside `internal/`.
   - **Strict Boundary Rule:** Never import from another module's `internal/*` directory. Always go through its public facade.
 - **Testing at the Seam:** Write integration tests against the module's public facade using the sandboxed database/services. Never mock internal classes or repositories; only mock external third-party I/O adapters.
+- **Ticket-First Rule:** Before any source code edit, an active `status: in-progress` ticket must exist in `.agents/tickets/` (deterministically enforced by `.agents/scripts/hook-pre-edit.sh`).
+- **No Prose Comments in Code:** Do not add prose comments to source code, tests, or scripts. Express intent with names, types, or tests and record durable rationale in project documentation. Preserve required license headers and tool or runtime directives. Remove stale comments in changed code after preserving any still-valid constraints.
 
 ## 2. Workflow & Skills (Pull Model)
 
@@ -24,7 +34,9 @@ Config lives in `.agents/workflow.json`. Domain vocabulary lives in `GLOSSARY.md
    - **Tester** selects and runs the blast-radius test suite in a fresh context window, absorbing raw logs.
    - **Reviewer** checks the diff in a fresh context window (`/code-review`) with pushed project standards.
    - **Merger** merges the branch, runs `./.agents/scripts/verify.sh --full`, and destroys the sandbox (`./.agents/scripts/worktree-down.sh <id>`).
-5. **Context Hygiene (`/handoff` & `clear > compact`):** Never use `/compact`. Reset context (`/clear`) after `/to-spec` and `/to-tickets`, or use `/handoff` if an interactive session approaches 80k tokens.
+5. **Interactive Checkpoints:** Confirm the interview outcome, PRD, ticket plan, and verified delivery with the user. Offer to proceed, revise, or revisit an earlier decision. Wait at each checkpoint. Keep the same chat and carry forward saved artifacts. Use `/handoff` when the user-facing context needs a reset.
+
+Use `/lint-comments` to provision or repair the project's parser-backed comment checks. Run the checks through `verify.sh` once configured.
 
 ## 3. Key Commands
 

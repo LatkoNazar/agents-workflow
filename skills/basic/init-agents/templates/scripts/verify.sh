@@ -12,6 +12,7 @@ set -euo pipefail
 
 MODE="affected"
 TARGET_MODULE=""
+COMMENT_LINT_BASE_REF="${BASE_REF:-}"
 BASE_REF="${BASE_REF:-main}"
 
 while [[ $# -gt 0 ]]; do
@@ -21,8 +22,12 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --module)
+      if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
+        printf 'Usage: %s --module <name>\n' "$0" >&2
+        exit 2
+      fi
       MODE="module"
-      TARGET_MODULE="${2:-}"
+      TARGET_MODULE="$2"
       shift 2
       ;;
     --contracts-only)
@@ -39,7 +44,55 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Anti-Log-Bloat wrapper: prints 1 summary line on success, or tail of log on failure
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+RUNTIME_STATE_SCRIPT="$REPO_ROOT/.agents/scripts/runtime-state.sh"
+
+detect_active_ticket_id() {
+  if [[ -n "${ACTIVE_TICKET_ID:-}" ]]; then
+    printf '%s\n' "$ACTIVE_TICKET_ID"
+    return 0
+  fi
+
+  local dir_name
+  dir_name="$(basename "$REPO_ROOT")"
+  if [[ "$dir_name" == wt-* ]]; then
+    printf '%s\n' "${dir_name#wt-}"
+    return 0
+  fi
+
+  local tickets_dir="$REPO_ROOT/.agents/tickets"
+  if [[ -d "$tickets_dir" ]]; then
+    local matches=()
+    local ticket_file
+    for ticket_file in "$tickets_dir"/*.md; do
+      [[ -f "$ticket_file" ]] || continue
+      if grep -qE '^status:[[:space:]]*in-progress([[:space:]]|$)' "$ticket_file" 2>/dev/null; then
+        matches+=("$(basename "$ticket_file" .md)")
+      fi
+    done
+    if [[ ${#matches[@]} -eq 1 ]]; then
+      printf '%s\n' "${matches[0]}"
+      return 0
+    fi
+  fi
+
+  return 0
+}
+
+VERIFY_TICKET_ID="$(detect_active_ticket_id)"
+if [[ -n "$VERIFY_TICKET_ID" && -x "$RUNTIME_STATE_SCRIPT" ]]; then
+  "$RUNTIME_STATE_SCRIPT" "$VERIFY_TICKET_ID" "verifying" 0 0 "Running verify.sh ($MODE)" "" || true
+  on_verify_exit() {
+    local exit_code=$?
+    if [[ $exit_code -eq 0 ]]; then
+      "$RUNTIME_STATE_SCRIPT" "$VERIFY_TICKET_ID" "verified" 0 0 "verify.sh ($MODE) passed" "" || true
+    else
+      "$RUNTIME_STATE_SCRIPT" "$VERIFY_TICKET_ID" "verify-failed" 0 0 "verify.sh ($MODE) failed (exit $exit_code)" "" || true
+    fi
+  }
+  trap on_verify_exit EXIT
+fi
+
 run_step() {
   local label="$1"
   shift
@@ -106,6 +159,19 @@ check_boundaries() {
   return 0
 }
 run_step "[1/4] Deep Module boundary, Anti-Cheat & UI check" check_boundaries
+
+COMMENT_LINTER="./.agents/scripts/lint-comments.sh"
+if [[ "$MODE" != "contracts-only" && ( -e "$COMMENT_LINTER" || -L "$COMMENT_LINTER" ) ]]; then
+  if [[ ! -f "$COMMENT_LINTER" || ! -x "$COMMENT_LINTER" ]]; then
+    printf 'Comment lint adapter must be an executable file: %s\n' "$COMMENT_LINTER" >&2
+    exit 1
+  fi
+  comment_lint_args=("--$MODE")
+  if [[ "$MODE" == "module" ]]; then
+    comment_lint_args+=("$TARGET_MODULE")
+  fi
+  run_step "Code comment lint ($MODE)" env BASE_REF="$COMMENT_LINT_BASE_REF" "$COMMENT_LINTER" "${comment_lint_args[@]}"
+fi
 
 # 2. Backend Tests (Affected module vs Full)
 if [[ "$MODE" != "contracts-only" ]]; then

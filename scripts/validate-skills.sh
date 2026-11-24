@@ -39,6 +39,23 @@ for pyscript in "$ROOT_DIR"/skills/basic/init-agents/templates/scripts/*.py; do
   echo "✅ Valid python syntax: $rel"
 done
 
+NODE_BIN="$(command -v node 2>/dev/null || true)"
+if [[ -z "$NODE_BIN" && -x "/home/nazar/.local/share/zed/node/node-v24.22.1-linux-x64/bin/node" ]]; then
+  NODE_BIN="/home/nazar/.local/share/zed/node/node-v24.22.1-linux-x64/bin/node"
+fi
+
+for mjsscript in "$ROOT_DIR"/skills/basic/init-agents/templates/scripts/*.mjs; do
+  [[ -e "$mjsscript" ]] || continue
+  rel="${mjsscript#"$ROOT_DIR"/}"
+  if [[ -z "$NODE_BIN" ]]; then
+    echo "❌ Node.js not found to validate $rel" >&2
+    HAS_ERRORS=true
+    continue
+  fi
+  "$NODE_BIN" --check "$mjsscript"
+  echo "✅ Valid mjs syntax: $rel"
+done
+
 if [[ "$HAS_ERRORS" == "true" ]]; then
   exit 1
 fi

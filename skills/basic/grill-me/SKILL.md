@@ -27,4 +27,4 @@ Interview the user relentlessly until you reach a 100% shared design understandi
 ```
 
 4. **Recompute the Frontier:** Each answer unlocks the next layer of decisions (module boundaries, public facade signatures, contract changes, test seams, edge cases, out-of-scope boundaries).
-5. **Completion:** Stop grilling only when every branch of the design tree is settled. Then ask the user if they want to run `/to-spec` to generate the PRD.
+5. **Checkpoint:** Summarize the agreed decisions and list any open questions. Ask the user whether the questions are closed from their side. Offer to draft the PRD, reopen a decision, or run another focused round. Wait for their decision before starting the PRD. For another round, reopen only the relevant branches of the design tree and return to this checkpoint afterward.
