@@ -47,6 +47,7 @@ Dispatch a fresh sub-agent rooted at `.worktrees/wt-<ticket-id>` with the instru
 Dispatch a fresh sub-agent with the instructions from `.agents/agents/tester.md`:
 - Inspect `git diff main...HEAD` inside `.worktrees/wt-<ticket-id>`.
 - Select and run the appropriate verification tier (`--affected` + neighboring module callers + E2E smoke tests if public facades/UI changed), saving local UI verification screenshots into `.agents/evidence/<ticket-id>/` (gitignored).
+- For any UI change, `tester` MUST capture screenshots across `1440x900`, `1024x768`, and `390x844` and **visually inspect the rendered screenshots** for alignment, symmetry, orphan line wraps, and awkward gaps (never rely on code/tests alone for UI).
 - Keep raw test logs in the worktree. Return `TEST_VERDICT: PASSED` or `TEST_VERDICT: FAILED` with the commit ID, evidence paths, and a short diagnosis if the check failed.
 - If `TEST_VERDICT: FAILED`, pass the diagnosis to a fresh Implementer sub-agent and repeat.
 

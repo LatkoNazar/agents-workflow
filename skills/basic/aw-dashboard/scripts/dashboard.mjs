@@ -2294,19 +2294,11 @@ function renderDashboardHtml() {
       right: 10px;
       z-index: 20;
       display: flex;
-      flex-direction: column;
-      gap: 6px;
-      pointer-events: none;
-    }
-
-    .canvas-top-row-1 {
-      display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
-      width: 100%;
+      gap: 8px;
       flex-wrap: nowrap;
-      min-width: 0;
+      pointer-events: none;
     }
 
     .toolbar-left {
@@ -2314,7 +2306,7 @@ function renderDashboardHtml() {
       align-items: center;
       gap: 6px;
       min-width: 0;
-      flex-shrink: 1;
+      flex: 0 1 auto;
       pointer-events: none;
     }
     .toolbar-left > * { pointer-events: auto; }
@@ -2323,10 +2315,11 @@ function renderDashboardHtml() {
       display: inline-flex;
       align-items: center;
       gap: 2px;
-      padding: 4px;
+      height: 34px;
+      padding: 3px;
       background: var(--bg-toolbar);
       border: 1px solid #2d2d31;
-      border-radius: 12px;
+      border-radius: 10px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       flex-shrink: 0;
     }
@@ -2334,30 +2327,37 @@ function renderDashboardHtml() {
     .toolbar-right {
       display: flex;
       align-items: center;
+      gap: 6px;
       flex-shrink: 0;
       pointer-events: none;
     }
     .toolbar-right > * { pointer-events: auto; }
 
-    .canvas-top-row-2 {
-      display: flex;
+    .toolbar-right-tools,
+    .toolbar-right-status {
+      display: inline-flex;
       align-items: center;
       gap: 6px;
-      width: 100%;
-      flex-wrap: nowrap;
-      min-width: 0;
-      pointer-events: none;
+      flex-shrink: 0;
     }
-    .canvas-top-row-2 > * { pointer-events: auto; }
+
+    .canvas-zoom-pill {
+      position: absolute;
+      right: 10px;
+      bottom: 52px;
+      z-index: 16;
+      background: rgba(27, 27, 30, 0.94);
+      pointer-events: auto;
+    }
 
     .icon-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 30px;
-      height: 30px;
+      width: 26px;
+      height: 26px;
       border: 1px solid transparent;
-      border-radius: 8px;
+      border-radius: 7px;
       background: transparent;
       color: var(--text-secondary);
       cursor: pointer;
@@ -2373,33 +2373,29 @@ function renderDashboardHtml() {
       color: var(--accent);
       border-color: rgba(163, 213, 245, 0.35);
     }
-    .icon-btn.brand-btn {
-      color: var(--text-primary);
-      background: #222226;
-      border-color: #2f2f35;
-    }
 
     .pill-sep {
       width: 1px;
-      height: 18px;
+      height: 16px;
       background: #2b2b30;
-      margin: 0 3px;
+      margin: 0 2px;
     }
 
     .search-wrap {
       position: relative;
       display: inline-flex;
       align-items: center;
+      flex-shrink: 0;
     }
     .search-box {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 38px;
-      padding: 0 10px;
+      height: 34px;
+      padding: 0 9px;
       background: var(--bg-toolbar);
       border: 1px solid #2d2d31;
-      border-radius: 12px;
+      border-radius: 10px;
       color: var(--text-secondary);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       transition: border-color 120ms ease, box-shadow 120ms ease, width 160ms ease, padding 160ms ease;
@@ -2418,7 +2414,7 @@ function renderDashboardHtml() {
       color: var(--text-primary);
       font-family: var(--sans);
       font-size: 12px;
-      width: 168px;
+      width: 144px;
     }
     .search-input::placeholder {
       color: var(--text-tertiary);
@@ -2437,8 +2433,9 @@ function renderDashboardHtml() {
     .search-popover {
       position: absolute;
       top: calc(100% + 6px);
-      left: 0;
-      width: 340px;
+      right: 0;
+      left: auto;
+      width: 320px;
       max-height: 320px;
       overflow-y: auto;
       background: #1a1a1e;
@@ -2447,7 +2444,7 @@ function renderDashboardHtml() {
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
       padding: 6px;
       display: none;
-      z-index: 40;
+      z-index: 46;
     }
     .search-popover.open {
       display: block;
@@ -2542,17 +2539,17 @@ function renderDashboardHtml() {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 0 8px 0 10px;
-      height: 32px;
+      padding: 0 8px 0 9px;
+      height: 34px;
       background: var(--bg-toolbar);
       border: 1px solid #2d2d31;
       border-radius: 10px;
       color: var(--text-secondary);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       white-space: nowrap;
       flex: 0 1 auto;
       min-width: 0;
-      max-width: 48%;
+      max-width: 210px;
     }
     .source-pill > svg:first-child {
       flex-shrink: 0;
@@ -2569,7 +2566,7 @@ function renderDashboardHtml() {
       font-family: var(--sans);
       font-size: 12px;
       font-weight: 500;
-      padding: 0 10px 0 0;
+      padding: 0 6px 0 0;
       cursor: pointer;
       outline: none;
       min-width: 0;
@@ -2587,14 +2584,14 @@ function renderDashboardHtml() {
     .live-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      height: 30px;
-      padding: 0 12px;
+      gap: 5px;
+      height: 26px;
+      padding: 0 10px;
       margin-left: 2px;
-      border-radius: 8px;
+      border-radius: 7px;
       background: var(--accent);
       color: var(--accent-ink);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
       letter-spacing: -0.01em;
       white-space: nowrap;
@@ -3159,26 +3156,29 @@ function renderDashboardHtml() {
 
     .phase-stepper {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       gap: 4px;
-      row-gap: 4px;
       margin-bottom: 12px;
-      padding: 8px;
+      padding: 6px 8px;
       background: #141416;
       border: 1px solid var(--border-subtle);
       border-radius: 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
+    .phase-stepper::-webkit-scrollbar { display: none; }
     .step-node {
       display: inline-flex;
       align-items: center;
       gap: 4px;
       font-family: var(--mono);
-      font-size: 9.5px;
+      font-size: 10.5px;
       color: var(--text-tertiary);
-      padding: 2px 6px;
+      padding: 3px 7px;
       border-radius: 5px;
       white-space: nowrap;
+      flex-shrink: 0;
       border: 1px solid transparent;
     }
     .step-node.done {
@@ -3352,15 +3352,18 @@ function renderDashboardHtml() {
     }
     .agent-sz-strip {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       gap: 6px;
       margin-bottom: 12px;
-      padding: 8px;
+      padding: 6px 8px;
       background: #141416;
       border: 1px solid var(--border-subtle);
       border-radius: 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
+    .agent-sz-strip::-webkit-scrollbar { display: none; }
     .agent-sz-pill {
       display: inline-flex;
       align-items: center;
@@ -3373,6 +3376,8 @@ function renderDashboardHtml() {
       background: #1b1b1f;
       color: var(--text-secondary);
       border: 1px solid #2d2d34;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
       transition: background 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
     }
@@ -3416,6 +3421,8 @@ function renderDashboardHtml() {
       border: none;
       cursor: pointer;
       padding: 2px 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .agent-sz-clear:hover {
       text-decoration: underline;
@@ -4297,10 +4304,18 @@ function renderDashboardHtml() {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
-    @container (max-width: 680px) {
-      .search-box {
+    @container (max-width: 780px) {
+      .search-wrap {
         width: 32px;
-        height: 36px;
+        height: 34px;
+      }
+      .search-box {
+        position: absolute;
+        top: 0;
+        right: 0;
+        z-index: 45;
+        width: 32px;
+        height: 34px;
         padding: 0;
         justify-content: center;
         gap: 0;
@@ -4317,7 +4332,7 @@ function renderDashboardHtml() {
       }
       .search-box:focus-within,
       .search-box.expanded {
-        width: auto;
+        width: min(260px, calc(100cqi - 24px));
         padding: 0 10px;
         justify-content: flex-start;
         gap: 6px;
@@ -4325,13 +4340,17 @@ function renderDashboardHtml() {
       }
       .search-box:focus-within .search-input,
       .search-box.expanded .search-input {
-        width: 140px;
+        width: 100%;
+        flex: 1 1 auto;
+        min-width: 0;
         opacity: 1;
         pointer-events: auto;
       }
       .search-popover {
         width: min(320px, calc(100cqi - 20px));
       }
+    }
+    @container (max-width: 680px) {
       .topic-legend-bar {
         overflow-x: auto;
         scrollbar-width: none;
@@ -4359,24 +4378,59 @@ function renderDashboardHtml() {
         overflow: hidden;
       }
     }
-    @container (max-width: 460px) {
+    @container (max-width: 520px) {
+      .live-prefix {
+        display: none;
+      }
+    }
+    @container (max-width: 440px) {
+      .canvas-top-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+      }
+      .toolbar-right {
+        order: 1;
+        width: 100%;
+        justify-content: space-between;
+      }
+      .toolbar-left {
+        order: 2;
+        width: 100%;
+      }
+      .toolbar-left .source-pill {
+        flex: 1 1 0;
+        max-width: none;
+        min-width: 0;
+        height: 32px;
+        padding: 0 6px 0 8px;
+        gap: 5px;
+      }
       .pill-bar {
-        padding: 3px;
+        height: 32px;
+        padding: 2px;
         gap: 1px;
-        border-radius: 10px;
+        border-radius: 9px;
       }
       .icon-btn {
         width: 26px;
         height: 26px;
         border-radius: 7px;
       }
-      .pill-sep {
-        margin: 0 2px;
-      }
-      .search-box {
+      .search-wrap {
         width: 32px;
         height: 32px;
-        border-radius: 10px;
+      }
+      .search-box {
+        left: 0;
+        right: auto;
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+      }
+      .search-popover {
+        left: 0;
+        right: auto;
       }
       .live-pill {
         height: 26px;
@@ -4385,25 +4439,28 @@ function renderDashboardHtml() {
         font-size: 11px;
         border-radius: 7px;
       }
-      .live-prefix {
-        display: none;
-      }
-      .source-pill {
-        height: 30px;
-        padding: 0 6px 0 8px;
-        gap: 5px;
-      }
       .source-select,
       #sourceSelect,
       #specSelect {
         font-size: 11.5px;
       }
+      .canvas-zoom-pill {
+        bottom: 50px;
+      }
     }
     @supports not (container-type: inline-size) {
       @media (max-width: 1200px) {
-        .search-box {
+        .search-wrap {
           width: 32px;
-          height: 36px;
+          height: 34px;
+        }
+        .search-box {
+          position: absolute;
+          top: 0;
+          right: 0;
+          z-index: 45;
+          width: 32px;
+          height: 34px;
           padding: 0;
           justify-content: center;
           gap: 0;
@@ -4420,7 +4477,7 @@ function renderDashboardHtml() {
         }
         .search-box:focus-within,
         .search-box.expanded {
-          width: auto;
+          width: min(260px, calc(100vw - 40px));
           padding: 0 10px;
           justify-content: flex-start;
           gap: 6px;
@@ -4428,7 +4485,9 @@ function renderDashboardHtml() {
         }
         .search-box:focus-within .search-input,
         .search-box.expanded .search-input {
-          width: 140px;
+          width: 100%;
+          flex: 1 1 auto;
+          min-width: 0;
           opacity: 1;
           pointer-events: auto;
         }
@@ -4449,30 +4508,19 @@ function renderDashboardHtml() {
         <div class="canvas-viewport" id="canvasViewport"></div>
 
         <div class="canvas-top-bar">
-          <div class="canvas-top-row-1">
-            <div class="toolbar-left">
-              <div class="pill-bar">
-                <button class="icon-btn brand-btn" id="btnBrand" title="Agents Workflow Control Room">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.5 7.5 11 15.2M15.5 7.5 13 15.2"/></svg>
-                </button>
-                <button class="icon-btn" id="btnCritical" title="Highlight Critical Path">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                </button>
-                <button class="icon-btn" id="btnFocusChain" title="Focus Dependency Chain">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
-                </button>
-                <span class="pill-sep"></span>
-                <button class="icon-btn" id="btnZoomOut" title="Zoom Out">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                </button>
-                <button class="icon-btn" id="btnZoomIn" title="Zoom In">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                </button>
-                <button class="icon-btn" id="btnFit" title="Fit View">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-                </button>
-              </div>
+          <div class="toolbar-left">
+            <label class="source-pill" title="Graph Source">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+              <select class="source-select" id="sourceSelect"></select>
+            </label>
+            <label class="source-pill" title="Filter by Topic">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+              <select class="source-select" id="specSelect"></select>
+            </label>
+          </div>
 
+          <div class="toolbar-right">
+            <div class="toolbar-right-tools">
               <div class="search-wrap" id="searchWrap">
                 <div class="search-box" id="searchBox" title="Search tickets (⌘K)">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -4481,9 +4529,18 @@ function renderDashboardHtml() {
                 </div>
                 <div class="search-popover" id="searchPopover"></div>
               </div>
+
+              <div class="pill-bar">
+                <button class="icon-btn" id="btnCritical" title="Highlight Critical Path">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </button>
+                <button class="icon-btn" id="btnFocusChain" title="Focus Dependency Chain">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+                </button>
+              </div>
             </div>
 
-            <div class="toolbar-right">
+            <div class="toolbar-right-status">
               <div class="pill-bar">
                 <button class="icon-btn" id="btnPause" title="Pause Live Polling"></button>
                 <button class="icon-btn" id="btnRefresh" title="Refresh Now">
@@ -4496,17 +4553,18 @@ function renderDashboardHtml() {
               </div>
             </div>
           </div>
+        </div>
 
-          <div class="canvas-top-row-2">
-            <label class="source-pill" title="Graph Source">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
-              <select class="source-select" id="sourceSelect"></select>
-            </label>
-            <label class="source-pill" title="Filter by Topic">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-              <select class="source-select" id="specSelect"></select>
-            </label>
-          </div>
+        <div class="canvas-zoom-pill pill-bar" id="canvasZoomPill" data-allow-overlap>
+          <button class="icon-btn" id="btnZoomOut" title="Zoom Out">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button class="icon-btn" id="btnZoomIn" title="Zoom In">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button class="icon-btn" id="btnFit" title="Fit View">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+          </button>
         </div>
 
         <div class="topic-legend-bar" id="topicLegendBar">
@@ -5137,7 +5195,7 @@ function renderDashboardHtml() {
       const gw = Math.max(220, b.maxX - b.minX);
       const gh = Math.max(160, b.maxY - b.minY);
       const padX = 48;
-      const padTop = 96;
+      const padTop = 62;
       const padBottom = 56;
       const availW = Math.max(160, rect.width - padX * 2);
       const availH = Math.max(120, rect.height - padTop - padBottom);
@@ -5214,7 +5272,6 @@ function renderDashboardHtml() {
         specSelect.value = uiState.selectedSpec;
       }
 
-      document.getElementById('btnBrand').title = state.project.name + ' · ' + state.project.defaultTemplate;
       document.getElementById('btnCritical').classList.toggle('active', uiState.highlightCritical);
       document.getElementById('btnFocusChain').classList.toggle('active', uiState.focusChain);
 
