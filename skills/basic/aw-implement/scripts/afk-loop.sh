@@ -53,10 +53,10 @@ write_runtime_state() {
   local context_tokens="${4:-0}"
   local last_message="${5:-}"
   local log_tail="${6:-}"
-  local from_agent="${FROM_AGENT:-}"
-  local to_agent="${TO_AGENT:-}"
-  local duration_sec="${DURATION_SEC:-0}"
-  local verdict="${VERDICT:-}"
+  local from_agent="${7:-${FROM_AGENT:-}}"
+  local to_agent="${8:-${TO_AGENT:-}}"
+  local duration_sec="${9:-${DURATION_SEC:-0}}"
+  local verdict="${10:-${VERDICT:-}}"
   local limit="${SMART_ZONE_LIMIT:-100000}"
 
   if [[ -z "$from_agent" ]]; then
@@ -259,7 +259,77 @@ run_agent_in_dir() {
         claude -p "$prompt" --model "$model" --dangerously-skip-permissions
         ;;
       codex)
-        codex exec --model "$model" --full-auto "$prompt"
+        local codex_args=(exec --model "$model" --approve-for-me)
+        if [[ -d "$REPO_ROOT/.git" ]]; then
+          codex_args+=(--add-dir "$REPO_ROOT/.git")
+        fi
+        if [[ -d "$REPO_ROOT/.agents" ]]; then
+          codex_args+=(--add-dir "$REPO_ROOT/.agents")
+        fi
+        if command -v jq >/dev/null 2>&1; then
+          local jsonl_out parsed_out total_ctx used_k limit_k
+          jsonl_out="$(codex "${codex_args[@]}" --json "$prompt" 2>/dev/null || true)"
+          if [[ -n "$jsonl_out" ]]; then
+            parsed_out="$(printf '%s\n' "$jsonl_out" | jq -R -s '
+              split("\n")
+              | map(fromjson? | select(type == "object"))
+              | {
+                  tokens: (
+                    (
+                      [.[] | (.info.last_token_usage.input_tokens // empty) | select(type == "number" and . > 0)] | last
+                    ) // (
+                      [
+                        .[] |
+                        .usage? | select(type == "object" and (.input_tokens? | type == "number") and .input_tokens > 0) |
+                        (.input_tokens - (.cached_input_tokens // 0)) as $net |
+                        if $net > 0 then $net else .input_tokens end
+                      ] | max
+                    ) // 0
+                  ),
+                  text: (
+                    [
+                      .[] |
+                      if .type == "item.completed" and .item.type == "agent_message" then
+                        (.item.text // .item.message // empty)
+                      elif .type == "item.completed" and (.item.text? | type == "string") then
+                        .item.text
+                      elif .type == "item.completed" and (.item.content? | type == "array") then
+                        ([.item.content[] | .text // empty] | join("\n"))
+                      elif (.message? | type == "string") then
+                        .message
+                      elif (.text? | type == "string") then
+                        .text
+                      else
+                        empty
+                      end
+                    ] | map(select(length > 0)) | last // ""
+                  )
+                }
+            ' 2>/dev/null || true)"
+            if [[ -n "$parsed_out" ]]; then
+              local codex_text
+              total_ctx="$(printf '%s' "$parsed_out" | jq -r '.tokens // 0')"
+              codex_text="$(printf '%s' "$parsed_out" | jq -r '.text // empty')"
+              if [[ -n "$codex_text" ]]; then
+                if [[ -n "$tokens_file" ]]; then
+                  printf '%s\n' "${total_ctx:-0}" > "$tokens_file"
+                fi
+                if [[ "${total_ctx:-0}" -gt 0 ]]; then
+                  used_k=$(( (total_ctx + 999) / 1000 ))
+                  limit_k=$(( SMART_ZONE_LIMIT / 1000 ))
+                  if [[ $total_ctx -gt $SMART_ZONE_LIMIT ]]; then
+                    echo "⚠️  [$role_label] Context window: ${used_k}k / ${limit_k}k (EXCEEDED SMART ZONE — slice tickets smaller!)" >&2
+                  else
+                    echo "🧠 [$role_label] Context window: ${used_k}k / ${limit_k}k (Smart Zone)" >&2
+                  fi
+                fi
+                printf '%s\n' "$codex_text"
+                return 0
+              fi
+            fi
+          fi
+        fi
+        codex "${codex_args[@]}" "$prompt"
         ;;
       gemini)
         gemini -p "$prompt" --model "$model" --yolo
@@ -371,9 +441,34 @@ EOF
     impl_elapsed=$(( $(date +%s) - impl_start ))
     read_tokens_file "$tokens_file"
 
+    echo "--> [$ticket_id] Running deterministic verify-gate (./.agents/scripts/verify.sh --affected)..."
+    FROM_AGENT="implementer" TO_AGENT="verify-gate" DURATION_SEC="$impl_elapsed" VERDICT="HANDOFF" \
+      write_runtime_state "$ticket_id" "implementer" "$attempt" "$LAST_CONTEXT_TOKENS" "Implementer handed off to deterministic verify-gate" ""
+
+    local gate_start gate_elapsed gate_output gate_tail gate_status
+    gate_start="$(date +%s)"
+    gate_status=0
+    if [[ -x "$wt_dir/.agents/scripts/verify.sh" ]]; then
+      gate_output="$( (cd "$wt_dir" && ./.agents/scripts/verify.sh --affected) 2>&1 )" || gate_status=$?
+    else
+      gate_output="verify.sh not found in worktree; skipping deterministic gate"
+    fi
+    gate_elapsed=$(( $(date +%s) - gate_start ))
+    gate_tail="$(printf '%s' "$gate_output" | tail -n 20)"
+
+    if [[ $gate_status -ne 0 ]]; then
+      echo "$gate_output"
+      FROM_AGENT="verify-gate" TO_AGENT="implementer" DURATION_SEC="$gate_elapsed" VERDICT="FAILED" \
+        write_runtime_state "$ticket_id" "verify-gate" "$attempt" 0 "Deterministic verify.sh --affected failed; retrying implementer" "$gate_tail"
+      feedback="Deterministic verify-gate (./.agents/scripts/verify.sh --affected) failed with exit code $gate_status:
+$gate_tail"
+      attempt=$((attempt + 1))
+      continue
+    fi
+
     echo "--> [$ticket_id] Running Smart Tester Sub-Agent ($TEST_PROVIDER / $TEST_MODEL)..."
-    FROM_AGENT="implementer" TO_AGENT="tester" DURATION_SEC="$impl_elapsed" VERDICT="HANDOFF" \
-      write_runtime_state "$ticket_id" "tester" "$attempt" "$LAST_CONTEXT_TOKENS" "Implementer handed off to Smart Tester ($TEST_PROVIDER / $TEST_MODEL)" ""
+    FROM_AGENT="verify-gate" TO_AGENT="tester" DURATION_SEC="$gate_elapsed" VERDICT="PASSED" \
+      write_runtime_state "$ticket_id" "verify-gate" "$attempt" 0 "Deterministic verify.sh --affected passed; handing off to Smart Tester ($TEST_PROVIDER / $TEST_MODEL)" "$gate_tail"
     local test_prompt
     test_prompt="$(cat <<EOF
 You are the Tester Sub-Agent running in a fresh context window.

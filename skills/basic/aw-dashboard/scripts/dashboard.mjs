@@ -1189,6 +1189,31 @@ const TRACKED_AGENT_ROLES = [
 const CORE_GRAPH_ROLES = ['orchestrator', 'implementer', 'tester', 'reviewer', 'merger'];
 const OPTIONAL_GRAPH_ROLES = ['explorer', 'security-auditor', 'web-performance-auditor'];
 
+const DETAILED_SUB_STAGE_DEFS = [
+  { id: 'verify-gate', label: 'verify.sh Gate', parentRole: 'tester', group: 'tester-group', zeroToken: true },
+  { id: 'blast-radius', label: 'Blast Radius', parentRole: 'tester', group: 'tester-group', zeroToken: false },
+  { id: 'live-ui', label: 'Live UI / DevTools', parentRole: 'tester', group: 'tester-group', zeroToken: false },
+  { id: 'prove-it', label: 'Prove-It Red', parentRole: 'tester', group: 'tester-group', zeroToken: false },
+  { id: 'rev-spec', label: 'Axis 1: Spec & Doubt', parentRole: 'reviewer', group: 'reviewer-group', zeroToken: false },
+  { id: 'rev-arch', label: 'Axis 2: Deep Modules', parentRole: 'reviewer', group: 'reviewer-group', zeroToken: false },
+];
+
+const SUB_STAGE_PARENT_MAP = new Map(DETAILED_SUB_STAGE_DEFS.map((d) => [d.id, d.parentRole]));
+
+function normalizeSubStageRole(rawRole) {
+  const r = String(rawRole || '').trim().toLowerCase();
+  if (!r) {
+    return '';
+  }
+  if (r === 'verify-gate' || r === 'verifying' || r === 'verified' || r === 'verify-failed') {
+    return 'verify-gate';
+  }
+  if (r === 'blast-radius' || r === 'live-ui' || r === 'prove-it' || r === 'rev-spec' || r === 'rev-arch') {
+    return r;
+  }
+  return '';
+}
+
 function computeSmartZoneStatus(contextTokens, smartZoneLimit) {
   const tokens = Number(contextTokens) || 0;
   const limit = Number(smartZoneLimit) > 0 ? Number(smartZoneLimit) : 100000;
@@ -1219,6 +1244,10 @@ function normalizeKnownAgentRole(rawRole) {
   }
   if (r === 'worktree-up') {
     return 'orchestrator';
+  }
+  const sub = normalizeSubStageRole(r);
+  if (sub) {
+    return SUB_STAGE_PARENT_MAP.get(sub) || '';
   }
   if (TRACKED_AGENT_ROLES.includes(r)) {
     return r;
@@ -1387,31 +1416,48 @@ function readTicketEvents(repoRoot, ticketId, runtime, commits, defaultSmartZone
 function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 100000) {
   const fallbackLimit = Number(defaultSmartZoneLimit) > 0 ? Number(defaultSmartZoneLimit) : 100000;
   const statsMap = new Map();
+  const subStatsMap = new Map();
+  const explicitSubStages = new Set();
   const observedRoles = new Set();
   const edgeCounts = new Map();
+  const subEdgeCounts = new Map();
   let lastEdgeKey = '';
   let lastTargetRole = '';
 
+  const createEmptyStat = (role) => ({
+    role,
+    status: 'pending',
+    runs: 0,
+    totalDurationSec: 0,
+    maxContextTokens: 0,
+    smartZoneLimit: fallbackLimit,
+    smartZoneStatus: 'unknown',
+    lastVerdict: '',
+    lastMessage: '',
+    lastTs: '',
+  });
+
   const ensureStat = (role) => {
     if (!statsMap.has(role)) {
-      statsMap.set(role, {
-        role,
-        status: 'pending',
-        runs: 0,
-        totalDurationSec: 0,
-        maxContextTokens: 0,
-        smartZoneLimit: fallbackLimit,
-        smartZoneStatus: 'unknown',
-        lastVerdict: '',
-        lastMessage: '',
-        lastTs: '',
-      });
+      statsMap.set(role, createEmptyStat(role));
     }
     return statsMap.get(role);
   };
 
+  const ensureSubStat = (subId) => {
+    if (!subStatsMap.has(subId)) {
+      subStatsMap.set(subId, createEmptyStat(subId));
+    }
+    return subStatsMap.get(subId);
+  };
+
   const eventList = Array.isArray(events) ? events : [];
   for (const ev of eventList) {
+    const rawFrom = String(ev.from_agent || ev.phase || '').trim().toLowerCase();
+    const rawTo = String(ev.to_agent || '').trim().toLowerCase();
+    const rawPhase = String(ev.phase || '').trim().toLowerCase();
+    const fromSub = normalizeSubStageRole(rawFrom) || normalizeSubStageRole(rawPhase);
+    const toSub = normalizeSubStageRole(rawTo);
     const fromRole = normalizeKnownAgentRole(ev.from_agent || ev.phase);
     const toRole = normalizeKnownAgentRole(ev.to_agent);
     const verdict = String(ev.verdict || '').toUpperCase();
@@ -1419,10 +1465,66 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     const contextTokens = Math.max(0, Number(ev.context_tokens) || 0);
     const limit = Number(ev.smart_zone_limit) > 0 ? Number(ev.smart_zone_limit) : fallbackLimit;
 
+    if (fromSub) {
+      explicitSubStages.add(fromSub);
+      const subSt = ensureSubStat(fromSub);
+      if (verdict !== 'STARTED' && rawPhase !== 'verifying') {
+        subSt.runs += 1;
+      }
+      subSt.totalDurationSec += durationSec;
+      if (contextTokens > subSt.maxContextTokens) {
+        subSt.maxContextTokens = contextTokens;
+      }
+      if (limit > 0) {
+        subSt.smartZoneLimit = limit;
+      }
+      if (verdict) {
+        subSt.lastVerdict = verdict;
+      }
+      if (ev.message) {
+        subSt.lastMessage = ev.message;
+      }
+      if (ev.ts) {
+        subSt.lastTs = ev.ts;
+      }
+      if (verdict === 'FAILED' || rawPhase === 'failed' || rawPhase === 'verify-failed') {
+        subSt.status = 'failed';
+      } else if (
+        rawPhase === 'verified' ||
+        verdict === 'PASSED' ||
+        verdict === 'APPROVED' ||
+        verdict === 'MERGED' ||
+        verdict === 'HANDOFF' ||
+        verdict === 'CHANGES_REQUESTED' ||
+        verdict === 'RETRY'
+      ) {
+        subSt.status = 'done';
+      } else if (subSt.status === 'pending' || rawPhase === 'verifying') {
+        subSt.status = 'active';
+      }
+    }
+
+    if (toSub) {
+      explicitSubStages.add(toSub);
+      const targetSub = ensureSubStat(toSub);
+      if (targetSub.status === 'pending') {
+        targetSub.status = 'active';
+      }
+    }
+
+    const detailedFromKey = fromSub || fromRole;
+    const detailedToKey = toSub || toRole;
+    if (detailedFromKey && detailedToKey && detailedFromKey !== detailedToKey) {
+      const subKey = `${detailedFromKey}->${detailedToKey}`;
+      subEdgeCounts.set(subKey, (subEdgeCounts.get(subKey) || 0) + 1);
+    }
+
+    const isIntraParentHandoff = Boolean(fromSub && toRole && SUB_STAGE_PARENT_MAP.get(fromSub) === toRole && rawTo === toRole);
+
     if (fromRole) {
       observedRoles.add(fromRole);
       const st = ensureStat(fromRole);
-      if (verdict !== 'STARTED') {
+      if (verdict !== 'STARTED' && !isIntraParentHandoff) {
         st.runs += 1;
       }
       st.totalDurationSec += durationSec;
@@ -1432,7 +1534,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
       if (limit > 0) {
         st.smartZoneLimit = limit;
       }
-      if (verdict) {
+      if (verdict && !isIntraParentHandoff) {
         st.lastVerdict = verdict;
       }
       if (ev.message) {
@@ -1441,8 +1543,10 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
       if (ev.ts) {
         st.lastTs = ev.ts;
       }
-      if (verdict === 'FAILED' || String(ev.phase || '').toLowerCase() === 'failed') {
+      if (verdict === 'FAILED' || rawPhase === 'failed' || rawPhase === 'verify-failed') {
         st.status = 'failed';
+      } else if (isIntraParentHandoff) {
+        st.status = 'active';
       } else if (
         verdict === 'PASSED' ||
         verdict === 'APPROVED' ||
@@ -1480,6 +1584,13 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     }
   }
 
+  for (const subId of explicitSubStages) {
+    const subSt = subStatsMap.get(subId);
+    if (subSt && subSt.runs === 0 && subSt.status !== 'pending') {
+      subSt.runs = 1;
+    }
+  }
+
   const runtime = ticket && ticket.runtime ? ticket.runtime : null;
   const effectiveStatus = ticket && ticket.effectiveStatus ? String(ticket.effectiveStatus).toLowerCase() : '';
   const rtPhaseRole = runtime ? normalizeKnownAgentRole(runtime.phase) : '';
@@ -1500,6 +1611,11 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
         if (st.status === 'active') {
           st.status = 'done';
         }
+      }
+    }
+    for (const subSt of subStatsMap.values()) {
+      if (subSt.status === 'active') {
+        subSt.status = 'done';
       }
     }
   } else if (effectiveStatus === 'failed' || (runtime && runtime.phase === 'failed')) {
@@ -1537,6 +1653,9 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
   for (const st of statsMap.values()) {
     st.smartZoneStatus = computeSmartZoneStatus(st.maxContextTokens, st.smartZoneLimit);
   }
+  for (const subSt of subStatsMap.values()) {
+    subSt.smartZoneStatus = computeSmartZoneStatus(subSt.maxContextTokens, subSt.smartZoneLimit);
+  }
 
   const agentStats = TRACKED_AGENT_ROLES
     .filter((role) => observedRoles.has(role))
@@ -1556,18 +1675,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
 
   const graphNodeSet = new Set(graphRoleIds);
   const graphNodes = graphRoleIds.map((role) => {
-    const st = statsMap.get(role) || {
-      role,
-      status: 'pending',
-      runs: 0,
-      totalDurationSec: 0,
-      maxContextTokens: 0,
-      smartZoneLimit: fallbackLimit,
-      smartZoneStatus: 'unknown',
-      lastVerdict: '',
-      lastMessage: '',
-      lastTs: '',
-    };
+    const st = statsMap.get(role) || createEmptyStat(role);
     return { id: role, ...st };
   });
 
@@ -1628,11 +1736,290 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     };
   });
 
+  const testerParent = statsMap.get('tester') || createEmptyStat('tester');
+  const reviewerParent = statsMap.get('reviewer') || createEmptyStat('reviewer');
+  const explicitVerifyGate = explicitSubStages.has('verify-gate') ? subStatsMap.get('verify-gate') : null;
+  const testerRetryCount = edgeCounts.get('tester->implementer') || 0;
+  const reviewerRetryCount = edgeCounts.get('reviewer->implementer') || 0;
+
+  const deriveSubNode = (def) => {
+    if (explicitSubStages.has(def.id)) {
+      const ex = subStatsMap.get(def.id);
+      return {
+        id: def.id,
+        label: def.label,
+        parentRole: def.parentRole,
+        group: def.group,
+        ...ex,
+      };
+    }
+
+    const parent = def.parentRole === 'tester' ? testerParent : reviewerParent;
+    let status = 'pending';
+    if (def.parentRole === 'tester') {
+      if (parent.status === 'done') {
+        status = def.id === 'prove-it' ? 'pending' : 'done';
+      } else if (parent.status === 'failed') {
+        if (explicitVerifyGate && explicitVerifyGate.status === 'failed') {
+          status = def.id === 'prove-it' ? 'failed' : 'pending';
+        } else if (def.id === 'prove-it') {
+          status = 'failed';
+        } else if (def.id === 'live-ui') {
+          status = 'failed';
+        } else {
+          status = 'done';
+        }
+      } else if (parent.status === 'active') {
+        if (explicitVerifyGate && explicitVerifyGate.status === 'done') {
+          status = def.id === 'blast-radius' ? 'active' : 'pending';
+        } else {
+          status = def.id === 'verify-gate' ? 'active' : 'pending';
+        }
+      }
+    } else if (def.parentRole === 'reviewer') {
+      status = parent.status;
+    }
+
+    const isPending = status === 'pending';
+    const maxContextTokens = (isPending || def.zeroToken) ? 0 : parent.maxContextTokens;
+    const totalDurationSec = (isPending || def.zeroToken) ? 0 : parent.totalDurationSec;
+    const smartZoneLimit = parent.smartZoneLimit || fallbackLimit;
+    const smartZoneStatus = computeSmartZoneStatus(maxContextTokens, smartZoneLimit);
+
+    return {
+      id: def.id,
+      role: def.id,
+      label: def.label,
+      parentRole: def.parentRole,
+      group: def.group,
+      status,
+      runs: isPending ? 0 : parent.runs,
+      totalDurationSec,
+      maxContextTokens,
+      smartZoneLimit,
+      smartZoneStatus,
+      lastVerdict: isPending ? '' : parent.lastVerdict,
+      lastMessage: isPending ? '' : parent.lastMessage,
+      lastTs: isPending ? '' : parent.lastTs,
+    };
+  };
+
+  const detailedNodes = [];
+  const pushMacroNode = (role) => {
+    const st = statsMap.get(role) || createEmptyStat(role);
+    detailedNodes.push({ id: role, label: role, parentRole: '', group: '', ...st });
+  };
+
+  pushMacroNode('orchestrator');
+  if (hasExplorer) {
+    pushMacroNode('explorer');
+  }
+  pushMacroNode('implementer');
+  for (const def of DETAILED_SUB_STAGE_DEFS) {
+    detailedNodes.push(deriveSubNode(def));
+  }
+  pushMacroNode('merger');
+  if (hasSecurity) {
+    pushMacroNode('security-auditor');
+  }
+  if (hasWebPerf) {
+    pushMacroNode('web-performance-auditor');
+  }
+
+  const detailedNodeMap = new Map(detailedNodes.map((n) => [n.id, n]));
+  const implNode = detailedNodeMap.get('implementer');
+  const vgNode = detailedNodeMap.get('verify-gate');
+  const brNode = detailedNodeMap.get('blast-radius');
+  const uiNode = detailedNodeMap.get('live-ui');
+  const proveNode = detailedNodeMap.get('prove-it');
+  const revSpecNode = detailedNodeMap.get('rev-spec');
+  const revArchNode = detailedNodeMap.get('rev-arch');
+  const mergerNode = detailedNodeMap.get('merger');
+
+  const detailedEdges = [];
+  if (hasExplorer) {
+    const oeCount = edgeCounts.get('orchestrator->explorer') || (detailedNodeMap.get('explorer').status !== 'pending' ? 1 : 0);
+    const eiCount = edgeCounts.get('explorer->implementer') || (implNode.status !== 'pending' ? 1 : 0);
+    detailedEdges.push({
+      from: 'orchestrator',
+      to: 'explorer',
+      isCycle: false,
+      label: '',
+      count: oeCount,
+      active: oeCount > 0 && detailedNodeMap.get('explorer').status === 'active',
+    });
+    detailedEdges.push({
+      from: 'explorer',
+      to: 'implementer',
+      isCycle: false,
+      label: '',
+      count: eiCount,
+      active: eiCount > 0 && implNode.status === 'active',
+    });
+  } else {
+    const oiCount = edgeCounts.get('orchestrator->implementer') || (implNode.status !== 'pending' ? 1 : 0);
+    detailedEdges.push({
+      from: 'orchestrator',
+      to: 'implementer',
+      isCycle: false,
+      label: '',
+      count: oiCount,
+      active: oiCount > 0 && implNode.status === 'active',
+    });
+  }
+
+  const implToVgCount = subEdgeCounts.get('implementer->verify-gate')
+    || edgeCounts.get('implementer->tester')
+    || (vgNode.status !== 'pending' ? 1 : 0);
+  detailedEdges.push({
+    from: 'implementer',
+    to: 'verify-gate',
+    isCycle: false,
+    label: '',
+    count: implToVgCount,
+    active: implToVgCount > 0 && vgNode.status === 'active',
+  });
+
+  const vgToBrCount = subEdgeCounts.get('verify-gate->blast-radius')
+    || (brNode.status !== 'pending' ? 1 : 0);
+  detailedEdges.push({
+    from: 'verify-gate',
+    to: 'blast-radius',
+    isCycle: false,
+    label: '',
+    count: vgToBrCount,
+    active: vgToBrCount > 0 && brNode.status === 'active',
+  });
+
+  const brToUiCount = subEdgeCounts.get('blast-radius->live-ui')
+    || (uiNode.status !== 'pending' ? 1 : 0);
+  detailedEdges.push({
+    from: 'blast-radius',
+    to: 'live-ui',
+    isCycle: false,
+    label: '',
+    count: brToUiCount,
+    active: brToUiCount > 0 && uiNode.status === 'active',
+  });
+
+  const failToProveCount = subEdgeCounts.get('live-ui->prove-it')
+    || subEdgeCounts.get('verify-gate->prove-it')
+    || (proveNode.status === 'failed' ? Math.max(1, testerRetryCount) : 0);
+  detailedEdges.push({
+    from: 'live-ui',
+    to: 'prove-it',
+    isCycle: false,
+    isFailureBranch: true,
+    label: 'fail',
+    count: failToProveCount,
+    active: proveNode.status === 'failed',
+  });
+
+  const proveRetryCount = testerRetryCount || (proveNode.status === 'failed' ? 1 : 0);
+  detailedEdges.push({
+    from: 'prove-it',
+    to: 'implementer',
+    isCycle: true,
+    label: 'retry',
+    count: proveRetryCount,
+    active: proveNode.status === 'failed' || lastEdgeKey === 'tester->implementer',
+  });
+
+  const testerToRevCount = edgeCounts.get('tester->reviewer')
+    || ((revSpecNode.status !== 'pending' || revArchNode.status !== 'pending') ? 1 : 0);
+  detailedEdges.push({
+    from: 'live-ui',
+    to: 'rev-spec',
+    isCycle: false,
+    label: '',
+    count: testerToRevCount,
+    active: testerToRevCount > 0 && revSpecNode.status === 'active',
+  });
+  detailedEdges.push({
+    from: 'live-ui',
+    to: 'rev-arch',
+    isCycle: false,
+    label: '',
+    count: testerToRevCount,
+    active: testerToRevCount > 0 && revArchNode.status === 'active',
+  });
+
+  const revToMergerCount = edgeCounts.get('reviewer->merger')
+    || (mergerNode.status !== 'pending' ? 1 : 0);
+  detailedEdges.push({
+    from: 'rev-spec',
+    to: 'merger',
+    isCycle: false,
+    label: '',
+    count: revToMergerCount,
+    active: revToMergerCount > 0 && mergerNode.status === 'active',
+  });
+  detailedEdges.push({
+    from: 'rev-arch',
+    to: 'merger',
+    isCycle: false,
+    label: '',
+    count: revToMergerCount,
+    active: revToMergerCount > 0 && mergerNode.status === 'active',
+  });
+
+  detailedEdges.push({
+    from: 'rev-spec',
+    to: 'implementer',
+    isCycle: true,
+    label: 'changes requested',
+    count: reviewerRetryCount,
+    active: lastEdgeKey === 'reviewer->implementer' || (reviewerRetryCount > 0 && implNode.status === 'active'),
+  });
+
+  if (hasSecurity) {
+    const secCount = edgeCounts.get('reviewer->security-auditor') || 1;
+    detailedEdges.push({
+      from: 'rev-arch',
+      to: 'security-auditor',
+      isCycle: false,
+      label: '',
+      count: secCount,
+      active: detailedNodeMap.get('security-auditor').status === 'active',
+    });
+    detailedEdges.push({
+      from: 'security-auditor',
+      to: 'merger',
+      isCycle: false,
+      label: '',
+      count: edgeCounts.get('security-auditor->merger') || (mergerNode.status !== 'pending' ? 1 : 0),
+      active: false,
+    });
+  }
+  if (hasWebPerf) {
+    const perfCount = edgeCounts.get('reviewer->web-performance-auditor') || 1;
+    detailedEdges.push({
+      from: 'rev-arch',
+      to: 'web-performance-auditor',
+      isCycle: false,
+      label: '',
+      count: perfCount,
+      active: detailedNodeMap.get('web-performance-auditor').status === 'active',
+    });
+    detailedEdges.push({
+      from: 'web-performance-auditor',
+      to: 'merger',
+      isCycle: false,
+      label: '',
+      count: edgeCounts.get('web-performance-auditor->merger') || (mergerNode.status !== 'pending' ? 1 : 0),
+      active: false,
+    });
+  }
+
   return {
     agentStats,
     agentGraph: {
       nodes: graphNodes,
       edges: graphEdges,
+      detailed: {
+        nodes: detailedNodes,
+        edges: detailedEdges,
+      },
     },
   };
 }
@@ -1899,15 +2286,27 @@ function renderDashboardHtml() {
       height: 100%;
     }
 
-    .toolbar-tl {
+    .canvas-top-bar {
       position: absolute;
-      top: 14px;
-      left: 14px;
+      top: 10px;
+      left: 10px;
+      right: 10px;
       z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toolbar-tl {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       gap: 8px;
+      min-width: 0;
+      max-width: 100%;
       pointer-events: none;
     }
     .toolbar-tl > * { pointer-events: auto; }
@@ -1917,6 +2316,7 @@ function renderDashboardHtml() {
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
+      max-width: 100%;
     }
 
     .pill-bar {
@@ -1931,11 +2331,13 @@ function renderDashboardHtml() {
     }
 
     .toolbar-tr {
-      position: absolute;
-      top: 14px;
-      right: 14px;
-      z-index: 20;
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      margin-left: auto;
+      pointer-events: none;
     }
+    .toolbar-tr > * { pointer-events: auto; }
 
     .icon-btn {
       display: inline-flex;
@@ -2145,11 +2547,14 @@ function renderDashboardHtml() {
     .source-pill:hover {
       border-color: var(--border-hover);
     }
-    .source-select {
+    .source-select,
+    #sourceSelect,
+    #specSelect {
       appearance: none;
       -webkit-appearance: none;
       -moz-appearance: none;
       background: transparent;
+      background-image: none;
       border: none;
       color: var(--text-primary);
       font-family: var(--sans);
@@ -2162,6 +2567,9 @@ function renderDashboardHtml() {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .source-select::-ms-expand {
+      display: none;
     }
     .source-select option {
       background: var(--bg-panel);
@@ -2213,14 +2621,15 @@ function renderDashboardHtml() {
 
     .topic-legend-bar {
       position: absolute;
-      bottom: 14px;
-      left: 14px;
-      right: 14px;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
       z-index: 15;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       pointer-events: none;
     }
     .topic-legend-pills {
@@ -2233,7 +2642,9 @@ function renderDashboardHtml() {
       border-radius: 12px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       pointer-events: auto;
-      max-width: 72%;
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: calc(100% - 24px);
       overflow-x: auto;
       scrollbar-width: none;
     }
@@ -2252,6 +2663,7 @@ function renderDashboardHtml() {
       font-size: 11px;
       font-weight: 500;
       white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
       transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     }
@@ -2361,17 +2773,19 @@ function renderDashboardHtml() {
 
     .dock-header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 6px 10px;
       min-height: 22px;
     }
     .dock-header-left {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 5px 8px;
       min-width: 0;
-      overflow: hidden;
+      flex: 1 1 auto;
     }
     .dock-title {
       font-size: 12px;
@@ -2379,6 +2793,7 @@ function renderDashboardHtml() {
       color: var(--text-primary);
       letter-spacing: -0.01em;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .project-pill {
       font-family: var(--mono);
@@ -2392,12 +2807,14 @@ function renderDashboardHtml() {
       overflow: hidden;
       text-overflow: ellipsis;
       max-width: 210px;
+      flex-shrink: 0;
     }
     .stack-pills {
       display: inline-flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 5px;
-      overflow: hidden;
+      gap: 4px 5px;
+      min-width: 0;
     }
     .stack-pill {
       font-family: var(--mono);
@@ -2408,6 +2825,7 @@ function renderDashboardHtml() {
       border-radius: 6px;
       padding: 1px 6px;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .active-proc-badge {
       display: inline-flex;
@@ -2567,10 +2985,10 @@ function renderDashboardHtml() {
     }
 
     .inspector-panel {
-      flex: 0 0 460px;
-      width: 460px;
-      min-width: 340px;
-      max-width: 720px;
+      flex: 0 0 540px;
+      width: 540px;
+      min-width: 380px;
+      max-width: 860px;
       height: 100%;
       background: var(--bg-panel);
       border: 1px solid var(--border-panel);
@@ -2715,17 +3133,16 @@ function renderDashboardHtml() {
 
     .phase-stepper {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 4px;
+      row-gap: 4px;
       margin-bottom: 12px;
       padding: 8px;
       background: #141416;
       border: 1px solid var(--border-subtle);
       border-radius: 10px;
-      overflow-x: auto;
-      scrollbar-width: none;
     }
-    .phase-stepper::-webkit-scrollbar { display: none; }
     .step-node {
       display: inline-flex;
       align-items: center;
@@ -3056,7 +3473,7 @@ function renderDashboardHtml() {
 
     .agent-graph-shell {
       position: relative;
-      height: 318px;
+      height: 356px;
       background-color: var(--bg-canvas);
       background-image: radial-gradient(#222227 1px, transparent 1px);
       background-size: 20px 20px;
@@ -3086,12 +3503,51 @@ function renderDashboardHtml() {
       z-index: 10;
       display: inline-flex;
       align-items: center;
-      gap: 2px;
+      gap: 3px;
       padding: 3px;
       background: rgba(27, 27, 30, 0.92);
       border: 1px solid #2d2d31;
       border-radius: 9px;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+    .agent-graph-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 1px;
+      background: #141418;
+      border: 1px solid #28282f;
+      border-radius: 7px;
+    }
+    .agent-graph-seg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 22px;
+      padding: 0 8px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-tertiary);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .agent-graph-seg-btn:hover {
+      color: var(--text-primary);
+    }
+    .agent-graph-seg-btn.active {
+      background: #25252c;
+      border-color: rgba(163, 213, 245, 0.35);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .agent-graph-sep {
+      width: 1px;
+      height: 16px;
+      background: #2e2e36;
+      margin: 0 2px;
     }
     .agent-graph-btn {
       display: inline-flex;
@@ -3111,6 +3567,31 @@ function renderDashboardHtml() {
     .agent-graph-btn:hover {
       background: #25252a;
       color: var(--text-primary);
+    }
+    .agent-subgraph-label {
+      fill: #7f7f8e;
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    .role-badge.verify-gate,
+    .role-badge.blast-radius,
+    .role-badge.live-ui {
+      color: var(--syn-mint);
+      background: rgba(126, 200, 160, 0.12);
+      border-color: rgba(126, 200, 160, 0.28);
+    }
+    .role-badge.prove-it {
+      color: var(--syn-rose);
+      background: rgba(226, 120, 120, 0.14);
+      border-color: rgba(226, 120, 120, 0.32);
+    }
+    .role-badge.rev-spec,
+    .role-badge.rev-arch {
+      color: var(--syn-lilac);
+      background: rgba(183, 156, 247, 0.14);
+      border-color: rgba(183, 156, 247, 0.3);
     }
     .agent-graph-legend {
       position: absolute;
@@ -3725,7 +4206,8 @@ function renderDashboardHtml() {
       <section class="canvas-shell" id="canvasShell">
         <div class="canvas-viewport" id="canvasViewport"></div>
 
-        <div class="toolbar-tl">
+        <div class="canvas-top-bar">
+          <div class="toolbar-tl">
           <div class="toolbar-row">
             <div class="pill-bar">
               <button class="icon-btn brand-btn" id="btnBrand" title="Agents Workflow Control Room">
@@ -3784,6 +4266,7 @@ function renderDashboardHtml() {
               <span id="liveLabel">Live · 0%</span>
             </button>
           </div>
+        </div>
         </div>
 
         <div class="topic-legend-bar" id="topicLegendBar">
@@ -3850,7 +4333,7 @@ function renderDashboardHtml() {
   </div>
 
   <script>
-    const LAYOUT_STORAGE_KEY = 'aw_dashboard_layout_v3';
+    const LAYOUT_STORAGE_KEY = 'aw_dashboard_layout_v4';
     const PHASE_STEPS = ['worktree-up', 'implementer', 'tester', 'reviewer', 'merger', 'done'];
 
     const uiState = {
@@ -3866,6 +4349,7 @@ function renderDashboardHtml() {
       agentGraphPanX: 0,
       agentGraphPanY: 0,
       agentGraphFittedFor: null,
+      agentGraphMode: 'detailed',
       specMode: 'parsed',
       highlightCritical: false,
       focusChain: false,
@@ -3884,7 +4368,7 @@ function renderDashboardHtml() {
       lastSpecsSignature: '',
       pollTimer: null,
       dockHeight: 184,
-      inspectorWidth: 460,
+      inspectorWidth: 540,
     };
 
     function escapeHtml(value) {
@@ -4165,6 +4649,12 @@ function renderDashboardHtml() {
       return typeof url === 'string' && /^https?:\\/\\//i.test(url.trim());
     }
 
+    function clampInspectorWidth(width) {
+      const viewportW = window.innerWidth || 1280;
+      const maxForViewport = Math.max(380, Math.min(860, viewportW - 360 - 36));
+      return Math.max(380, Math.min(maxForViewport, Math.round(Number(width) || 540)));
+    }
+
     function loadLayoutPrefs() {
       try {
         const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
@@ -4174,7 +4664,7 @@ function renderDashboardHtml() {
           if (typeof parsed.dockHeight === 'number' && parsed.dockHeight >= 136 && parsed.dockHeight <= 320) {
             uiState.dockHeight = parsed.dockHeight;
           }
-          if (typeof parsed.inspectorWidth === 'number' && parsed.inspectorWidth >= 340 && parsed.inspectorWidth <= 720) {
+          if (typeof parsed.inspectorWidth === 'number' && parsed.inspectorWidth >= 380 && parsed.inspectorWidth <= 860) {
             uiState.inspectorWidth = parsed.inspectorWidth;
           }
         }
@@ -4195,12 +4685,13 @@ function renderDashboardHtml() {
     function applyLayoutPrefs() {
       const dock = document.getElementById('analyticsDock');
       const inspector = document.getElementById('inspectorPanel');
+      const effectiveInspectorWidth = clampInspectorWidth(uiState.inspectorWidth);
       if (dock) {
         dock.style.flexBasis = uiState.dockHeight + 'px';
       }
       if (inspector) {
-        inspector.style.flexBasis = uiState.inspectorWidth + 'px';
-        inspector.style.width = uiState.inspectorWidth + 'px';
+        inspector.style.flexBasis = effectiveInspectorWidth + 'px';
+        inspector.style.width = effectiveInspectorWidth + 'px';
       }
     }
 
@@ -5038,9 +5529,39 @@ function renderDashboardHtml() {
       if (r === 'tester') {
         return '<polyline points="-5.5,0.5 -1.8,4.2 5.8,-4.2" fill="none" stroke="' + stroke + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
       }
+      if (r === 'verify-gate') {
+        return '<path d="M0 -6.6 L5.5 -4.2 V0.4 C5.5 3.9, 3.0 6.0, 0 7.0 C-3.0 6.0, -5.5 3.9, -5.5 0.4 V-4.2 Z" fill="none" stroke="' + stroke + '" stroke-width="1.4" stroke-linejoin="round"/>' +
+          '<polyline points="-2.7,0.4 -0.7,2.4 3.0,-1.8" fill="none" stroke="' + stroke + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+      }
+      if (r === 'blast-radius') {
+        return '<circle cx="0" cy="0" r="6.2" fill="none" stroke="' + stroke + '" stroke-width="1.3" stroke-dasharray="2.5 2"/>' +
+          '<circle cx="0" cy="0" r="3.4" fill="none" stroke="' + stroke + '" stroke-width="1.4"/>' +
+          '<circle cx="0" cy="0" r="1.2" fill="' + stroke + '"/>';
+      }
+      if (r === 'live-ui') {
+        return '<rect x="-6.5" y="-4.8" width="13" height="9.2" rx="1.6" fill="none" stroke="' + stroke + '" stroke-width="1.5"/>' +
+          '<line x1="-6.5" y1="-1.8" x2="6.5" y2="-1.8" stroke="' + stroke + '" stroke-width="1.2"/>' +
+          '<line x1="-2.5" y1="6.4" x2="2.5" y2="6.4" stroke="' + stroke + '" stroke-width="1.5" stroke-linecap="round"/>';
+      }
+      if (r === 'prove-it') {
+        return '<path d="M0 -6.2 L6.4 5.2 H-6.4 Z" fill="none" stroke="' + stroke + '" stroke-width="1.5" stroke-linejoin="round"/>' +
+          '<line x1="0" y1="-2.2" x2="0" y2="1.4" stroke="' + stroke + '" stroke-width="1.6" stroke-linecap="round"/>' +
+          '<circle cx="0" cy="3.5" r="0.9" fill="' + stroke + '"/>';
+      }
       if (r === 'reviewer') {
         return '<path d="M-7.5 0 C-4.8 -4.8, 4.8 -4.8, 7.5 0 C4.8 4.8, -4.8 4.8, -7.5 0 Z" fill="none" stroke="' + stroke + '" stroke-width="1.6"/>' +
           '<circle cx="0" cy="0" r="2.2" fill="none" stroke="' + stroke + '" stroke-width="1.6"/>';
+      }
+      if (r === 'rev-spec') {
+        return '<rect x="-5.2" y="-6.2" width="10.4" height="12.4" rx="1.5" fill="none" stroke="' + stroke + '" stroke-width="1.4"/>' +
+          '<line x1="-2.6" y1="-2.4" x2="2.8" y2="-2.4" stroke="' + stroke + '" stroke-width="1.4" stroke-linecap="round"/>' +
+          '<line x1="-2.6" y1="0.4" x2="2.8" y2="0.4" stroke="' + stroke + '" stroke-width="1.4" stroke-linecap="round"/>' +
+          '<line x1="-2.6" y1="3.2" x2="1.2" y2="3.2" stroke="' + stroke + '" stroke-width="1.4" stroke-linecap="round"/>';
+      }
+      if (r === 'rev-arch') {
+        return '<polygon points="0,-6.4 6.2,-3.2 0,0 -6.2,-3.2" fill="none" stroke="' + stroke + '" stroke-width="1.4" stroke-linejoin="round"/>' +
+          '<polyline points="-6.2,0.4 0,3.6 6.2,0.4" fill="none" stroke="' + stroke + '" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<polyline points="-6.2,3.4 0,6.6 6.2,3.4" fill="none" stroke="' + stroke + '" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>';
       }
       if (r === 'merger') {
         return '<circle cx="-4.2" cy="-4.5" r="2" fill="none" stroke="' + stroke + '" stroke-width="1.5"/>' +
@@ -5090,9 +5611,78 @@ function renderDashboardHtml() {
         if (p.cy + 74 > maxY) maxY = p.cy + 74;
       }
       if (!Number.isFinite(minX)) {
-        return { pos, bounds: { minX: 0, minY: 0, maxX: 420, maxY: 300 } };
+        return { pos, groups: [], bounds: { minX: 0, minY: 0, maxX: 420, maxY: 300 } };
       }
-      return { pos, bounds: { minX, minY, maxX, maxY } };
+      return { pos, groups: [], bounds: { minX, minY, maxX, maxY } };
+    }
+
+    function computeDetailedAgentGraphLayout(graphNodes) {
+      const pos = new Map();
+      const ids = new Set(graphNodes.map((n) => n.id));
+      const hasExplorer = ids.has('explorer');
+      const ox = hasExplorer ? 140 : 0;
+
+      if (hasExplorer) {
+        pos.set('orchestrator', { cx: 72, cy: 96 });
+        pos.set('explorer', { cx: 212, cy: 96 });
+      } else {
+        pos.set('orchestrator', { cx: 76, cy: 96 });
+      }
+      pos.set('implementer', { cx: 220 + ox, cy: 96 });
+
+      pos.set('verify-gate', { cx: 404 + ox, cy: 96 });
+      pos.set('blast-radius', { cx: 548 + ox, cy: 96 });
+      pos.set('live-ui', { cx: 692 + ox, cy: 96 });
+      pos.set('prove-it', { cx: 548 + ox, cy: 208 });
+
+      pos.set('rev-spec', { cx: 548 + ox, cy: 364 });
+      pos.set('rev-arch', { cx: 548 + ox, cy: 472 });
+      pos.set('merger', { cx: 220 + ox, cy: 418 });
+
+      const extraRoles = graphNodes.filter((n) => !pos.has(n.id));
+      extraRoles.forEach((n, idx) => {
+        pos.set(n.id, { cx: 220 + ox + idx * 144, cy: 564 });
+      });
+
+      const groups = [
+        {
+          id: 'tester-group',
+          label: 'TESTER PIPELINE',
+          x: 326 + ox,
+          y: 26,
+          width: 454,
+          height: 248,
+        },
+        {
+          id: 'reviewer-group',
+          label: 'REVIEWER 2-AXIS',
+          x: 428 + ox,
+          y: 296,
+          width: 240,
+          height: 240,
+        },
+      ];
+
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const p of pos.values()) {
+        if (p.cx - 80 < minX) minX = p.cx - 80;
+        if (p.cy - 68 < minY) minY = p.cy - 68;
+        if (p.cx + 80 > maxX) maxX = p.cx + 80;
+        if (p.cy + 74 > maxY) maxY = p.cy + 74;
+      }
+      for (const g of groups) {
+        if (g.x - 16 < minX) minX = g.x - 16;
+        if (g.y - 16 < minY) minY = g.y - 16;
+        if (g.x + g.width + 28 > maxX) maxX = g.x + g.width + 28;
+        if (g.y + g.height + 16 > maxY) maxY = g.y + g.height + 16;
+      }
+      if (!Number.isFinite(minX)) {
+        return { pos, groups, bounds: { minX: 0, minY: 0, maxX: 800, maxY: 550 } };
+      }
+      return { pos, groups, bounds: { minX, minY, maxX, maxY } };
     }
 
     function applyAgentGraphTransform() {
@@ -5108,10 +5698,10 @@ function renderDashboardHtml() {
     function fitAgentGraph(bounds, containerEl) {
       if (!containerEl || !bounds) return;
       const w = containerEl.clientWidth || 420;
-      const h = containerEl.clientHeight || 310;
+      const h = containerEl.clientHeight || 348;
       const bw = Math.max(120, bounds.maxX - bounds.minX);
       const bh = Math.max(120, bounds.maxY - bounds.minY);
-      const scale = Math.min(1.15, Math.max(0.55, Math.min((w - 24) / bw, (h - 24) / bh)));
+      const scale = Math.min(1.15, Math.max(0.4, Math.min((w - 24) / bw, (h - 24) / bh)));
       uiState.agentGraphZoom = scale;
       uiState.agentGraphPanX = (w - bw * scale) / 2 - bounds.minX * scale;
       uiState.agentGraphPanY = (h - bh * scale) / 2 - bounds.minY * scale;
@@ -5120,8 +5710,12 @@ function renderDashboardHtml() {
 
     function renderGraphTab(node, state, bodyEl) {
       const graph = node.agentGraph || { nodes: [], edges: [] };
-      const graphNodes = Array.isArray(graph.nodes) ? graph.nodes : [];
-      const graphEdges = Array.isArray(graph.edges) ? graph.edges : [];
+      const isDetailed = uiState.agentGraphMode !== 'abstract';
+      const activeGraph = (isDetailed && graph.detailed && Array.isArray(graph.detailed.nodes) && graph.detailed.nodes.length > 0)
+        ? graph.detailed
+        : graph;
+      const graphNodes = Array.isArray(activeGraph.nodes) ? activeGraph.nodes : [];
+      const graphEdges = Array.isArray(activeGraph.edges) ? activeGraph.edges : [];
       const defaultLimit = (state && state.project && state.project.smartZoneLimitTokens) || 100000;
 
       if (graphNodes.length === 0) {
@@ -5137,7 +5731,10 @@ function renderDashboardHtml() {
         uiState.selectedAgentRole = activeNode ? activeNode.id : null;
       }
 
-      const { pos, bounds } = computeAgentGraphLayout(graphNodes);
+      const layout = isDetailed
+        ? computeDetailedAgentGraphLayout(graphNodes)
+        : computeAgentGraphLayout(graphNodes);
+      const { pos, groups, bounds } = layout;
       const R = 22;
       const R_OUTER = 27;
 
@@ -5157,9 +5754,21 @@ function renderDashboardHtml() {
         '<marker id="agArrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
         '<path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#e5a972"/>' +
         '</marker>' +
+        '<marker id="agArrowRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
+        '<path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#e27878"/>' +
+        '</marker>' +
         '</defs>'
       );
       svgParts.push('<g id="agentGraphG" transform="translate(' + uiState.agentGraphPanX.toFixed(1) + ',' + uiState.agentGraphPanY.toFixed(1) + ') scale(' + uiState.agentGraphZoom.toFixed(3) + ')">');
+
+      for (const grp of groups) {
+        svgParts.push(
+          '<g class="agent-subgraph-group">' +
+          '<rect x="' + grp.x + '" y="' + grp.y + '" width="' + grp.width + '" height="' + grp.height + '" rx="14" fill="rgba(20, 20, 24, 0.55)" stroke="#2e2e36" stroke-width="1.2" stroke-dasharray="5 4" />' +
+          '<text class="agent-subgraph-label" x="' + (grp.x + 14) + '" y="' + (grp.y + 18) + '">' + escapeHtml(grp.label) + '</text>' +
+          '</g>'
+        );
+      }
 
       for (const edge of graphEdges) {
         const p1 = pos.get(edge.from);
@@ -5170,7 +5779,57 @@ function renderDashboardHtml() {
         let pillX = (p1.cx + p2.cx) / 2;
         let pillY = (p1.cy + p2.cy) / 2;
 
-        if (edge.isCycle && edge.from === 'tester' && edge.to === 'implementer') {
+        if (isDetailed && edge.from === 'live-ui' && edge.to === 'prove-it') {
+          const sx = p1.cx - 8;
+          const sy = p1.cy + R_OUTER + 2;
+          const ex = p2.cx + R_OUTER + 4;
+          const ey = p2.cy;
+          pathD = 'M ' + sx + ' ' + sy + ' C ' + sx + ' ' + (ey - 6) + ', ' + (ex + 38) + ' ' + ey + ', ' + ex + ' ' + ey;
+          pillX = (sx + ex) / 2 + 12;
+          pillY = (sy + ey) / 2 + 10;
+        } else if (isDetailed && edge.isCycle && edge.from === 'prove-it' && edge.to === 'implementer') {
+          const sx = p1.cx - R_OUTER - 2;
+          const sy = p1.cy;
+          const ex = p2.cx + 12;
+          const ey = p2.cy + R_OUTER + 3;
+          const c1x = p2.cx + 95;
+          const c1y = sy;
+          const c2x = ex + 8;
+          const c2y = ey + 66;
+          pathD = 'M ' + sx + ' ' + sy + ' C ' + c1x + ' ' + c1y + ', ' + c2x + ' ' + c2y + ', ' + ex + ' ' + ey;
+          pillX = (sx + ex) / 2 - 22;
+          pillY = sy - 8;
+        } else if (isDetailed && edge.isCycle && edge.from === 'rev-spec' && edge.to === 'implementer') {
+          const sx = p1.cx - R_OUTER - 2;
+          const sy = p1.cy - 6;
+          const ex = p2.cx - 10;
+          const ey = p2.cy + R_OUTER + 3;
+          const c1x = p2.cx + 68;
+          const c1y = sy - 20;
+          const c2x = ex - 22;
+          const c2y = ey + 135;
+          pathD = 'M ' + sx + ' ' + sy + ' C ' + c1x + ' ' + c1y + ', ' + c2x + ' ' + c2y + ', ' + ex + ' ' + ey;
+          pillX = (sx + ex) / 2 - 24;
+          pillY = (sy + ey) / 2 + 34;
+        } else if (isDetailed && edge.from === 'live-ui' && (edge.to === 'rev-spec' || edge.to === 'rev-arch')) {
+          const sx = p1.cx + 10;
+          const sy = p1.cy + R_OUTER + 2;
+          const ex = p2.cx + R_OUTER + 5;
+          const ey = p2.cy;
+          const sweepX = p1.cx + 48;
+          pathD = 'M ' + sx + ' ' + sy + ' C ' + (sweepX + 8) + ' ' + (sy + 54) + ', ' + (sweepX + 8) + ' ' + ey + ', ' + ex + ' ' + ey;
+          pillX = sweepX;
+          pillY = (sy + ey) / 2;
+        } else if (isDetailed && (edge.from === 'rev-spec' || edge.from === 'rev-arch') && edge.to === 'merger') {
+          const sx = p1.cx - R_OUTER - 2;
+          const sy = p1.cy;
+          const ex = p2.cx + R_OUTER + 5;
+          const ey = edge.from === 'rev-spec' ? (p2.cy - 8) : (p2.cy + 8);
+          const mx = (sx + ex) / 2;
+          pathD = 'M ' + sx + ' ' + sy + ' C ' + mx + ' ' + sy + ', ' + mx + ' ' + ey + ', ' + ex + ' ' + ey;
+          pillX = mx;
+          pillY = (sy + ey) / 2;
+        } else if (edge.isCycle && edge.from === 'tester' && edge.to === 'implementer') {
           const sx = p1.cx - 10;
           const sy = p1.cy - R_OUTER + 2;
           const ex = p2.cx + 10;
@@ -5223,20 +5882,31 @@ function renderDashboardHtml() {
         }
 
         const triggered = edge.count > 0;
+        const isFailBranch = Boolean(edge.isFailureBranch);
         let stroke = '#34343d';
         let marker = 'url(#agArrowMuted)';
         let strokeWidth = 1.4;
-        let dashAttr = edge.isCycle ? ' stroke-dasharray="4 3"' : '';
+        let dashAttr = (edge.isCycle || isFailBranch) ? ' stroke-dasharray="4 3"' : '';
         let opacity = triggered ? '0.92' : '0.42';
 
         if (edge.active) {
-          stroke = edge.isCycle ? '#e5a972' : '#a3d5f5';
-          marker = edge.isCycle ? 'url(#agArrowAmber)' : 'url(#agArrowAccent)';
+          if (isFailBranch) {
+            stroke = '#e27878';
+            marker = 'url(#agArrowRose)';
+          } else {
+            stroke = edge.isCycle ? '#e5a972' : '#a3d5f5';
+            marker = edge.isCycle ? 'url(#agArrowAmber)' : 'url(#agArrowAccent)';
+          }
           strokeWidth = 2.1;
           opacity = '1';
         } else if (triggered) {
-          stroke = edge.isCycle ? '#e5a972' : '#7ec8a0';
-          marker = edge.isCycle ? 'url(#agArrowAmber)' : 'url(#agArrowMint)';
+          if (isFailBranch) {
+            stroke = '#e27878';
+            marker = 'url(#agArrowRose)';
+          } else {
+            stroke = edge.isCycle ? '#e5a972' : '#7ec8a0';
+            marker = edge.isCycle ? 'url(#agArrowAmber)' : 'url(#agArrowMint)';
+          }
           strokeWidth = 1.8;
         }
 
@@ -5249,9 +5919,13 @@ function renderDashboardHtml() {
           const pillText = edge.label
             ? (edge.count > 0 ? (edge.label + ' ×' + edge.count) : edge.label)
             : pillBase;
-          const pillW = Math.max(46, pillText.length * 6.1 + 14);
-          const pillStroke = triggered ? (edge.isCycle ? '#e5a972' : '#7ec8a0') : '#2b2b34';
-          const pillColor = triggered ? (edge.isCycle ? '#e5a972' : '#f2f2f4') : '#757582';
+          const pillW = Math.max(42, pillText.length * 6.1 + 14);
+          const pillStroke = triggered
+            ? (isFailBranch ? '#e27878' : (edge.isCycle ? '#e5a972' : '#7ec8a0'))
+            : '#2b2b34';
+          const pillColor = triggered
+            ? (isFailBranch ? '#e27878' : (edge.isCycle ? '#e5a972' : '#f2f2f4'))
+            : '#757582';
           svgParts.push(
             '<g transform="translate(' + pillX.toFixed(1) + ',' + pillY.toFixed(1) + ')">' +
             '<rect x="' + (-pillW / 2).toFixed(1) + '" y="-9" width="' + pillW.toFixed(1) + '" height="18" rx="9" fill="#161619" stroke="' + pillStroke + '" stroke-width="1" stroke-opacity="' + (triggered ? '0.75' : '0.65') + '" />' +
@@ -5267,7 +5941,7 @@ function renderDashboardHtml() {
         const isSelected = uiState.selectedAgentRole === agNode.id;
         const szStatus = agNode.smartZoneStatus || computeClientSmartZoneStatus(agNode.maxContextTokens, agNode.smartZoneLimit || defaultLimit);
         const isOverflow = szStatus === 'overflow';
-        const isFailed = agNode.status === 'failed' || isOverflow;
+        const isFailed = agNode.status === 'failed';
         const isActive = agNode.status === 'active';
         const isDone = agNode.status === 'done';
 
@@ -5301,15 +5975,20 @@ function renderDashboardHtml() {
           outerStroke = '#a3d5f5';
         }
 
-        const szStr = formatSmartZoneLabel(agNode.maxContextTokens, agNode.smartZoneLimit || defaultLimit, szStatus);
-        const durStr = formatDurationSec(agNode.totalDurationSec);
+        const tokens = Number(agNode.maxContextTokens) || 0;
+        const durSec = Math.max(0, Math.round(Number(agNode.totalDurationSec) || 0));
+        const durCompact = durSec > 0 ? (durSec + 's') : '';
+        const tokCompact = tokens > 0 ? (formatTokensK(tokens) + (isOverflow ? '!' : '')) : '';
         const subBits = [];
-        if (szStr) subBits.push(szStr);
-        if (durStr) subBits.push(durStr);
-        const subLabel = subBits.length > 0 ? subBits.join(' · ') : agNode.status;
-        const subColor = isOverflow
+        if (tokCompact) subBits.push(tokCompact);
+        if (durCompact) subBits.push(durCompact);
+        const subLabel = subBits.length > 0 ? subBits.join(' · ') : (agNode.status || 'pending');
+        const subColor = isFailed
           ? '#e27878'
-          : (szStatus === 'warn' ? '#e5a972' : (szStatus === 'ok' ? '#7ec8a0' : (isActive ? '#a3d5f5' : '#757582')));
+          : ((isOverflow || szStatus === 'warn')
+            ? '#e5a972'
+            : (szStatus === 'ok' ? '#7ec8a0' : (isActive ? '#a3d5f5' : '#757582')));
+        const displayTitle = agNode.label || agNode.id;
 
         svgParts.push('<g class="agent-node-group" data-agent-node="' + escapeHtml(agNode.id) + '" transform="translate(' + p.cx + ',' + p.cy + ')">');
         if (isActive) {
@@ -5320,7 +5999,7 @@ function renderDashboardHtml() {
         svgParts.push('<circle cx="0" cy="0" r="' + R + '" fill="' + circleFill + '" stroke="' + ringStroke + '" stroke-width="' + (isSelected ? '2.1' : '1.5') + '" />');
         svgParts.push(agentRoleSvgIcon(agNode.id, iconStroke));
         svgParts.push('<circle cx="15.5" cy="15.5" r="3.8" fill="' + statusDot + '" stroke="#121214" stroke-width="1.6" />');
-        svgParts.push('<text class="agent-node-title" x="0" y="40" text-anchor="middle">' + escapeHtml(agNode.id) + '</text>');
+        svgParts.push('<text class="agent-node-title" x="0" y="40" text-anchor="middle">' + escapeHtml(truncateText(displayTitle, 22)) + '</text>');
         svgParts.push('<text class="agent-node-sub" x="0" y="53" text-anchor="middle" fill="' + subColor + '">' + escapeHtml(truncateText(subLabel, 24)) + '</text>');
         svgParts.push('</g>');
       }
@@ -5352,14 +6031,23 @@ function renderDashboardHtml() {
           const vNorm = String(selectedNode.lastVerdict).toUpperCase().replace(/[^A-Z0-9_]/g, '');
           metaPills.push('<span class="verdict-badge ' + escapeHtml(vNorm) + '">' + escapeHtml(selectedNode.lastVerdict) + '</span>');
         }
-        const msg = selectedNode.lastMessage || ('No handoff recorded for ' + selectedNode.id + ' yet.');
+        const selectedTitle = selectedNode.label || selectedNode.id;
+        const msg = selectedNode.lastMessage || ('No handoff recorded for ' + selectedTitle + ' yet.');
         const tsText = selectedNode.lastTs ? ('[' + formatClock(selectedNode.lastTs) + ']') : '';
+        const hasDirectEvents = Array.isArray(node.events) && node.events.some((ev) => {
+          const f = String(ev.from_agent || ev.phase || '').toLowerCase();
+          const t = String(ev.to_agent || '').toLowerCase();
+          const ph = String(ev.phase || '').toLowerCase();
+          return f === selectedNode.id || t === selectedNode.id || ph === selectedNode.id;
+        });
+        const streamTargetRole = hasDirectEvents ? selectedNode.id : (selectedNode.parentRole || selectedNode.id);
 
         detailHtml =
           '<div class="agent-detail-card">' +
           '<div class="agent-detail-head">' +
           '<div class="stream-head-left">' +
-          '<span class="' + roleCls + '">' + escapeHtml(selectedNode.id) + '</span>' +
+          '<span class="' + roleCls + '">' + escapeHtml(selectedTitle) + '</span>' +
+          (selectedNode.parentRole ? '<span class="mini-pill">' + escapeHtml(selectedNode.parentRole) + '</span>' : '') +
           (tsText ? '<span class="stream-ts">' + escapeHtml(tsText) + '</span>' : '') +
           '</div>' +
           '<div class="agent-detail-meta">' + metaPills.join('') + '</div>' +
@@ -5367,7 +6055,7 @@ function renderDashboardHtml() {
           '<div class="agent-detail-msg">' + escapeHtml(msg) + '</div>' +
           '<div class="agent-detail-foot">' +
           '<span class="stream-meta-line">Click any agent node to inspect its handoff</span>' +
-          '<button type="button" class="agent-stream-btn" id="btnViewAgentStream" data-role="' + escapeHtml(selectedNode.id) + '">View in Stream &rarr;</button>' +
+          '<button type="button" class="agent-stream-btn" id="btnViewAgentStream" data-role="' + escapeHtml(streamTargetRole) + '">View in Stream &rarr;</button>' +
           '</div>' +
           '</div>';
       }
@@ -5375,6 +6063,11 @@ function renderDashboardHtml() {
       bodyEl.innerHTML =
         '<div class="agent-graph-shell" id="agentGraphShell">' +
         '<div class="agent-graph-toolbar">' +
+        '<div class="agent-graph-seg" role="group" aria-label="Graph View Mode">' +
+        '<button type="button" class="agent-graph-seg-btn' + (isDetailed ? ' active' : '') + '" id="btnAgModeDetailed" title="Expanded Detailed Pipeline">Detailed</button>' +
+        '<button type="button" class="agent-graph-seg-btn' + (!isDetailed ? ' active' : '') + '" id="btnAgModeAbstract" title="Collapsed Macro Pipeline">Abstract</button>' +
+        '</div>' +
+        '<span class="agent-graph-sep"></span>' +
         '<button type="button" class="agent-graph-btn" id="btnAgZoomOut" title="Zoom Out">-</button>' +
         '<button type="button" class="agent-graph-btn" id="btnAgZoomIn" title="Zoom In">+</button>' +
         '<button type="button" class="agent-graph-btn" id="btnAgFit" title="Fit Graph">Fit</button>' +
@@ -5386,8 +6079,9 @@ function renderDashboardHtml() {
 
       const shellEl = document.getElementById('agentGraphShell');
       const viewportEl = document.getElementById('agentGraphViewport');
-      if (uiState.agentGraphFittedFor !== node.id) {
-        uiState.agentGraphFittedFor = node.id;
+      const fitKey = node.id + ':' + (isDetailed ? 'detailed' : 'abstract');
+      if (uiState.agentGraphFittedFor !== fitKey) {
+        uiState.agentGraphFittedFor = fitKey;
         fitAgentGraph(bounds, shellEl);
       } else {
         applyAgentGraphTransform();
@@ -5439,7 +6133,7 @@ function renderDashboardHtml() {
           const mx = e.clientX - rect.left;
           const my = e.clientY - rect.top;
           const factor = e.deltaY < 0 ? 1.12 : 0.89;
-          const nextZoom = Math.max(0.45, Math.min(2.2, uiState.agentGraphZoom * factor));
+          const nextZoom = Math.max(0.35, Math.min(2.2, uiState.agentGraphZoom * factor));
           const ratio = nextZoom / uiState.agentGraphZoom;
           uiState.agentGraphPanX = mx - (mx - uiState.agentGraphPanX) * ratio;
           uiState.agentGraphPanY = my - (my - uiState.agentGraphPanY) * ratio;
@@ -5460,12 +6154,39 @@ function renderDashboardHtml() {
         });
       }
 
+      const btnDetailed = document.getElementById('btnAgModeDetailed');
+      const btnAbstract = document.getElementById('btnAgModeAbstract');
+      if (btnDetailed) {
+        btnDetailed.addEventListener('click', () => {
+          if (uiState.agentGraphMode === 'detailed') return;
+          if (uiState.selectedAgentRole === 'tester') {
+            uiState.selectedAgentRole = 'verify-gate';
+          } else if (uiState.selectedAgentRole === 'reviewer') {
+            uiState.selectedAgentRole = 'rev-spec';
+          }
+          uiState.agentGraphMode = 'detailed';
+          uiState.agentGraphFittedFor = null;
+          renderGraphTab(node, state, bodyEl);
+        });
+      }
+      if (btnAbstract) {
+        btnAbstract.addEventListener('click', () => {
+          if (uiState.agentGraphMode === 'abstract') return;
+          if (selectedNode && selectedNode.parentRole) {
+            uiState.selectedAgentRole = selectedNode.parentRole;
+          }
+          uiState.agentGraphMode = 'abstract';
+          uiState.agentGraphFittedFor = null;
+          renderGraphTab(node, state, bodyEl);
+        });
+      }
+
       const btnOut = document.getElementById('btnAgZoomOut');
       const btnIn = document.getElementById('btnAgZoomIn');
       const btnFit = document.getElementById('btnAgFit');
       if (btnOut) {
         btnOut.addEventListener('click', () => {
-          uiState.agentGraphZoom = Math.max(0.45, uiState.agentGraphZoom * 0.86);
+          uiState.agentGraphZoom = Math.max(0.35, uiState.agentGraphZoom * 0.86);
           applyAgentGraphTransform();
         });
       }
@@ -5974,7 +6695,7 @@ function renderDashboardHtml() {
 
         const onMove = (ev) => {
           const nextInspector = Math.round(rect.right - ev.clientX - 18);
-          uiState.inspectorWidth = Math.max(340, Math.min(720, nextInspector));
+          uiState.inspectorWidth = clampInspectorWidth(nextInspector);
           applyLayoutPrefs();
         };
 
@@ -5988,6 +6709,10 @@ function renderDashboardHtml() {
 
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
+      });
+
+      window.addEventListener('resize', () => {
+        applyLayoutPrefs();
       });
     }
 
