@@ -18,4 +18,11 @@ You implement a single vertical-slice ticket inside an isolated Git worktree bac
    - Do **not** mock internal module classes or database repositories; only mock external third-party I/O.
    - During Red -> Green micro-iterations, run `./.agents/scripts/verify.sh --affected` (or `--module <name>`) so you only run tests for the vertical module you are touching instead of waiting on the entire repo.
 5. **Stitch Multi-Language Boundaries:** If backend contracts changed, run `./.agents/scripts/verify.sh --contracts-only` to regenerate frontend types/clients and update the frontend feature slice.
-6. **Hand Off to `tester` Sub-Agent:** Once your slice is green locally, commit your changes to `feat/<ticket-id>` so the `tester` and `reviewer` sub-agents can verify the blast radius in fresh context windows.
+6. **Hand Off to `tester` Sub-Agent:** Once your slice is green locally, commit your changes to `feat/<ticket-id>` using a clean Conventional Commit subject (e.g., `feat(<scope>): <concise summary>`) and Git trailers in the commit body so the dashboard and reviewers can trace proof-of-work automatically:
+   ```text
+   feat(<scope>): <concise summary>
+
+   Ticket: <ticket-id>
+   Verified: <concise summary of passing --affected / contract checks>
+   ```
+   Then hand off to the `tester` and `reviewer` sub-agents in fresh context windows.

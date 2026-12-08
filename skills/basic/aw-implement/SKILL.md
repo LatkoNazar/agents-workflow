@@ -41,12 +41,12 @@ Dispatch a fresh sub-agent rooted at `.worktrees/wt-<ticket-id>` with the instru
 - Build the complete **Vertical Slice** (`DB -> Deep Module Facade -> Contract Sync -> Frontend Feature -> Test`).
 - Follow `.agents/rules/tdd.md` (Red -> Green against the public facade using the cloned sandbox DB).
 - Run fast `./.agents/scripts/verify.sh --affected` during coding iterations so only modified vertical modules are tested.
-- Commit all changes to `feat/<ticket-id>`.
+- Commit all changes to `feat/<ticket-id>` using Conventional Commit subjects with `Ticket:` / `Verified:` trailers.
 
 ### Step 4: Spawn Smart Tester Sub-Agent (Fresh Context & Log Shield)
 Dispatch a fresh sub-agent with the instructions from `.agents/agents/tester.md`:
 - Inspect `git diff main...HEAD` inside `.worktrees/wt-<ticket-id>`.
-- Select and run the appropriate verification tier (`--affected` + neighboring module callers + E2E smoke tests if public facades/UI changed).
+- Select and run the appropriate verification tier (`--affected` + neighboring module callers + E2E smoke tests if public facades/UI changed), saving local UI verification screenshots into `.agents/evidence/<ticket-id>/` (gitignored).
 - Keep raw test logs in the worktree. Return `TEST_VERDICT: PASSED` or `TEST_VERDICT: FAILED` with the commit ID, evidence paths, and a short diagnosis if the check failed.
 - If `TEST_VERDICT: FAILED`, pass the diagnosis to a fresh Implementer sub-agent and repeat.
 

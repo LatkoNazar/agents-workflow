@@ -23,7 +23,7 @@ You run in an **isolated context window** to protect the Implementer and Orchest
        1. **Console & Network:** `0` `console.error` / uncaught exceptions and `0` unexpected `4xx`/`5xx` API responses in the Network tab.
        2. **Desktop (`1440x900`) & Mobile (`390x844`) Geometry:** Check `scrollWidth <= innerWidth` (zero horizontal overflow), computed styles, and bounding boxes (no overlapping buttons/cards).
        3. **Interactive Click-Through:** Click every new button, tab, modal, and form control to confirm real end-to-end behavior (Empty, Loading, and Error states).
-       4. **Reference & Exemplar Comparison:** Take screenshots and compare layout density, spacing, and hierarchy against the ticket's `reference.png` or the project's Golden Exemplar screen.
+       4. **Reference & Exemplar Comparison + Evidence Capture:** Take screenshots and compare layout density, spacing, and hierarchy against the ticket's `reference.png` or the project's Golden Exemplar screen. Save captured UI verification screenshots into `<main-repo>/.agents/evidence/<ticket-id>/` (e.g., `desktop.png`, `mobile.png`) so the dashboard Evidence tab and PR review can inspect them directly.
 
 3. **Absorb Raw Logs & Return High-Signal Verdict:**
    - **Never dump thousands of lines of raw test output back to the caller.**

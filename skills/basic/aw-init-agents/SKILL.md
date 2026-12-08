@@ -174,10 +174,13 @@ Using the templates in `./templates/` as your baseline, customize and write the 
      - **`Stop` (`hook-stop-verify.sh`):** Automatically runs `./.agents/scripts/verify.sh --affected` when code was modified before allowing the agent to finish its turn.
    - If the project has a frontend and `browserMcp.enabled == true`, create or merge `chrome-devtools` (`npx -y chrome-devtools-mcp@latest --headless --isolated`) into `.mcp.json` at the repo root.
 
-9. **Kanban Directories & Glossary**:
+9. **Kanban Directories, Evidence Convention & Glossary**:
    - If `kanban.provider == "local"`, create `.agents/specs/` and `.agents/tickets/`.
    - Create or update `GLOSSARY.md` at the repo root with core domain terms discovered during reconnaissance.
-   - Ensure `.worktrees/` and `.agents/runtime/` are added to `.gitignore`.
+   - Ensure `.worktrees/`, `.agents/runtime/`, and `.agents/evidence/` are added to `.gitignore`.
+   - **Evidence / Proof-of-Work & Git Trailers Convention:**
+     - `implementer` and `merger` attach machine-readable Git trailers (`Ticket: <ticket-id>`, `Verified: <summary>`, `Reviewed: APPROVED`, `PR: <url>`) to commits so `dashboard.mjs` automatically links commit diffs and verification summaries to each ticket.
+     - `tester` saves UI verification screenshots (e.g., `desktop.png`, `mobile.png`) into `.agents/evidence/<ticket-id>/`, and `afk-loop.sh` writes `.agents/evidence/<ticket-id>/proof.json` atomically upon merge for inspection in the dashboard's **Evidence** tab.
 
 10. **Concise `AGENTS.md`** (from `templates/AGENTS.md.tpl`):
    - Create or update `AGENTS.md` at the repository root (supported natively by Claude Code, Codex, Antigravity, Cursor, and Windsurf—no duplicate `CLAUDE.md` needed).

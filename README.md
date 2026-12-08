@@ -186,7 +186,11 @@ flowchart LR
 # Відкрити живий read-only веб-дашборд графа тікетів, складності та Smart Zone (http://127.0.0.1:4321):
 node ./.agents/scripts/dashboard.mjs
 ```
-Ранер послідовно або паралельним графом підніматиме worktree, клонуватиме Docker dev-стан, ганятиме тести й рев'ю, зливатиме гілки та записуватиме живу телеметрію в `.agents/runtime/<ticket-id>.json` для `/aw-dashboard`.
+Ранер послідовно або паралельним графом підніматиме worktree, клонуватиме Docker dev-стан, ганятиме тести й рев'ю, зливатиме гілки, записуватиме живу телеметрію в `.agents/runtime/<ticket-id>.json` та локальні докази виконання в `.agents/evidence/<ticket-id>/proof.json` для `/aw-dashboard`.
+
+**Докази виконання (Evidence) та Git Trailers:**
+- Субагенти `implementer` та `merger` додають у коміти структуровані Git-трейлери (`Ticket: <ticket-id>`, `Verified: <summary>`, `Reviewed: APPROVED`, `PR: <url>`), які `dashboard.mjs` автоматично підтягує у вкладку **Evidence** разом із diff-статистикою та зміненими файлами.
+- Субагент `tester` зберігає скріншоти UI-перевірки (наприклад, `desktop.png`, `mobile.png`) у `.agents/evidence/<ticket-id>/`, а `afk-loop.sh` атомарно формує `proof.json` після мерджу. Директорії `.agents/runtime/` та `.agents/evidence/` додаються до `.gitignore`.
 
 ---
 
@@ -226,6 +230,7 @@ node ./.agents/scripts/dashboard.mjs
 │   ├── afk-loop.sh            # Автономний термінальний ранер (single / sequential / parallel DAG)
 │   └── dashboard.mjs          # Read-only веб-монітор DAG, перемикач гілок/worktree та Smart Zone
 ├── runtime/                   # Ефемерна телеметрія виконання для dashboard.mjs (у .gitignore)
+├── evidence/                  # Локальні докази виконання (proof.json та скріншоти, у .gitignore)
 ├── specs/                     # PRD специфікації
 └── tickets/                   # Нарізані вертикальні тікети з blocked_by
 ```
