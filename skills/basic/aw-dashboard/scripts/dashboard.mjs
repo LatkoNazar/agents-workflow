@@ -2301,7 +2301,9 @@ function renderDashboardHtml() {
     .canvas-shell {
       position: relative;
       flex: 1 1 auto;
+      min-width: 0;
       min-height: 220px;
+      box-sizing: border-box;
       container-type: inline-size;
       background-color: var(--bg-canvas);
       background-image: radial-gradient(#222227 1px, transparent 1px);
@@ -2856,19 +2858,27 @@ function renderDashboardHtml() {
 
     .analytics-dock {
       flex: 0 0 184px;
-      min-height: 136px;
+      min-height: 112px;
       max-height: 320px;
+      box-sizing: border-box;
       container-type: inline-size;
       background: var(--bg-panel);
       border: 1px solid var(--border-panel);
       border-radius: 16px;
       padding: 12px 14px;
+      padding-bottom: 12px;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
       gap: 10px;
       overflow-y: auto;
       overflow-x: hidden;
+      overscroll-behavior: contain;
+      scroll-padding-bottom: 12px;
+    }
+    .analytics-dock > * {
+      flex-shrink: 0;
+      min-width: 0;
     }
 
     .dock-header {
@@ -3242,13 +3252,17 @@ function renderDashboardHtml() {
     .inspector-body {
       flex: 1 1 auto;
       min-height: 0;
+      min-width: 0;
+      box-sizing: border-box;
       overflow-y: auto;
+      overflow-x: hidden;
       padding: 12px 14px 16px 14px;
       display: flex;
       flex-direction: column;
     }
     .inspector-body > * {
       flex-shrink: 0;
+      min-width: 0;
     }
 
     .muted-placeholder {
@@ -4671,7 +4685,7 @@ function renderDashboardHtml() {
         </div>
       </section>
 
-      <div class="splitter splitter-h" id="splitterH" role="separator" aria-orientation="horizontal"></div>
+      <div class="splitter splitter-h" id="splitterH" data-splitter="horizontal" role="separator" aria-orientation="horizontal"></div>
 
       <section class="analytics-dock" id="analyticsDock">
         <div class="dock-header">
@@ -4695,7 +4709,7 @@ function renderDashboardHtml() {
       </section>
     </div>
 
-    <div class="splitter splitter-v" id="splitterV" role="separator" aria-orientation="vertical"></div>
+    <div class="splitter splitter-v" id="splitterV" data-splitter="vertical" role="separator" aria-orientation="vertical"></div>
 
     <aside class="inspector-panel" id="inspectorPanel">
       <header class="inspector-header">
@@ -5075,13 +5089,21 @@ function renderDashboardHtml() {
       return Math.max(380, Math.min(maxForViewport, preferred));
     }
 
+    function clampDockHeight(height) {
+      const mainCol = document.getElementById('mainCol');
+      const availableH = mainCol ? Math.round(mainCol.getBoundingClientRect().height) : (window.innerHeight || 900) - 28;
+      const preferred = Math.round(Number(height) || 184);
+      const maxForViewport = Math.max(112, Math.min(320, availableH - 232));
+      return Math.max(112, Math.min(maxForViewport, preferred));
+    }
+
     function loadLayoutPrefs() {
       try {
         const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
-          if (typeof parsed.dockHeight === 'number' && parsed.dockHeight >= 136 && parsed.dockHeight <= 320) {
+          if (typeof parsed.dockHeight === 'number' && parsed.dockHeight >= 112 && parsed.dockHeight <= 320) {
             uiState.dockHeight = parsed.dockHeight;
           }
           if (typeof parsed.inspectorWidth === 'number' && parsed.inspectorWidth >= 380) {
@@ -5116,9 +5138,11 @@ function renderDashboardHtml() {
         }
         return;
       }
+      const effectiveDockHeight = clampDockHeight(uiState.dockHeight);
       const effectiveInspectorWidth = clampInspectorWidth(uiState.inspectorWidth);
       if (dock) {
-        dock.style.flexBasis = uiState.dockHeight + 'px';
+        dock.style.flexBasis = effectiveDockHeight + 'px';
+        dock.style.height = effectiveDockHeight + 'px';
       }
       if (inspector) {
         inspector.style.flexBasis = effectiveInspectorWidth + 'px';
@@ -7252,7 +7276,7 @@ function renderDashboardHtml() {
 
         const onMove = (ev) => {
           const nextDock = Math.round(rect.bottom - ev.clientY - 6);
-          uiState.dockHeight = Math.max(136, Math.min(320, nextDock));
+          uiState.dockHeight = clampDockHeight(nextDock);
           applyLayoutPrefs();
         };
 

@@ -21,11 +21,15 @@ You run in an **isolated context window** to protect the Implementer and Orchest
      - Run Playwright CLI smoke tests (`npx playwright test`) if present for zero-token regression checks.
      - Use **Chrome DevTools MCP** (`chrome-devtools`) or the native browser sub-agent against the worktree's frontend port to verify:
        1. **Console & Network:** `0` `console.error` / uncaught exceptions and `0` unexpected `4xx`/`5xx` API responses in the Network tab.
-       2. **Geometry Diagnostic Radar & 3-Viewport Layout Audit:**
-          Resize and audit across all three viewports — **Desktop (`1440x900`)**, **Split-Screen (`1024x768`)**, and **Mobile (`390x844`)** — using Chrome DevTools MCP `evaluate_script` or Playwright `page.evaluate` with the self-contained diagnostic snippet below.
-          - **Diagnostic Radar (`findings`), NOT a Blind Auto-Fix Command:** Treat the returned `findings` as signals to triage against the live screenshot and design intent:
-            - **Ignore intentional overlaps:** Floating form labels / `<legend>` sitting on input or fieldset borders, notification badges on avatar/icon corners, floating toolbars over a canvas, stacked avatars, or elements marked with `data-allow-overlap`.
-            - **Report real defects:** Unintended collisions hiding clickable controls, overlapping readable text (`textOverlaps` without a valid intentional pattern), horizontal page overflow, or unintended text clipping (`clippedText`).
+       2. **Geometry & Text-Range Diagnostic Radar — Viewport & Resizable-Container Sweep Matrix:**
+          Instead of checking only 3 fixed sizes, sweep across both a **Viewport Grid** and any **Resizable Containers / Splitters** using Chrome DevTools MCP (`resize_page` + `evaluate_script`) or Playwright (`page.setViewportSize` + `page.evaluate`) with the self-contained diagnostic snippet below:
+          - **Viewport Grid Sweep:** Sweep across a multi-breakpoint width/height grid:
+            `[[360,740], [390,844], [640,800], [768,1024], [900,720], [1024,640], [1024,768], [1280,720], [1440,900], [1920,1080]]`
+            Run the geometry/text-overlap radar at every point and emit a concise **Breakage Matrix** listing **only** breakpoints where `collisions`, `textOverlaps`, `clippedText`, or `pageOverflow` occurred (with exact counts and top offending selectors).
+          - **Resizable Container / Splitter Sweep:** Whenever the page contains draggable splitters (`[data-splitter]`, `[role="separator"]`) or CSS `resize` containers (`resize: both|horizontal|vertical`), programmatically sweep each splitter/resizable pane across extreme and intermediate positions (**min, 30%, 50%, 75%, max**) — via pointer drag events or container resize — and run the exact same geometry radar at every stop to catch squeeze/crush overflows and border-crossing bugs.
+          - **Targeted Triage (No Blind Fixing):** Treat returned `findings` as diagnostic signals, **never** as a blind auto-fix command. Only capture & visually inspect screenshots for the weak breakpoints and squeezed splitter positions flagged by the Breakage Matrix (plus baseline `1440x900` and `390x844`), then triage each finding against design intent:
+            - **Ignore intentional overlaps:** Floating form labels / `<legend>` sitting on input or fieldset borders (`intentionalHint: 'form-label-edge'`), notification badges on avatar/icon corners, floating toolbars over a canvas, stacked avatars, or elements marked with `data-allow-overlap`.
+            - **Report real defects to `implementer`:** Unintended collisions hiding clickable controls, overlapping readable text (`textOverlaps` without a valid intentional pattern), children spilling past a squeezed container's border, horizontal page overflow, or unintended text clipping (`clippedText`).
           - **Checks performed by the radar:**
             - **Horizontal Page Overflow:** `document.documentElement.scrollWidth > window.innerWidth`.
             - **Border-Crossing / Containment (`collisions`):** For visible non-overlay layout/interactive elements (skipping `position: fixed` modals/popovers and `data-allow-overlap` subtrees), flags pairs `(A, B)` that partially overlap or spill past a non-scrollable parent's border (`1px` tolerance).
@@ -164,7 +168,7 @@ You run in an **isolated context window** to protect the Implementer and Orchest
           }
           ```
        3. **Interactive Click-Through:** Click every new button, tab, modal, and form control to confirm real end-to-end behavior (Empty, Loading, and Error states).
-       4. **Reference & Exemplar Comparison + Evidence Capture:** Take screenshots across `1440x900`, `1024x768`, and `390x844` and compare layout density, spacing, and hierarchy against the ticket's `reference.png` or the project's Golden Exemplar screen. Save captured UI verification screenshots into `<main-repo>/.agents/evidence/<ticket-id>/` (e.g., `desktop.png`, `split.png`, `mobile.png`) so the dashboard Evidence tab and PR review can inspect them directly.
+       4. **Reference & Exemplar Comparison + Evidence Capture:** Take baseline screenshots across `1440x900`, `1024x768`, and `390x844` plus targeted screenshots for any weak breakpoints or squeezed splitter positions flagged by the Sweep Matrix, and compare layout density, spacing, and hierarchy against the ticket's `reference.png` or the project's Golden Exemplar screen. Save captured UI verification screenshots into `<main-repo>/.agents/evidence/<ticket-id>/` (e.g., `desktop.png`, `split.png`, `mobile.png`, plus any `sweep-*.png` captures) so `ui-polisher`, the dashboard Evidence tab, and PR review can inspect them directly.
        5. **Visual Polish Handoff:** Pixel-level visual symmetry, Progressive Compaction, and region-cropped loupe inspection are owned by the dedicated `ui-polisher` sub-agent after `TEST_VERDICT: PASSED`.
 
 3. **Absorb Raw Logs & Return High-Signal Verdict:**
