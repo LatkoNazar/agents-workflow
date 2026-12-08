@@ -41,27 +41,24 @@ Dispatch a fresh sub-agent rooted at `.worktrees/wt-<ticket-id>` with the instru
 - Build the complete **Vertical Slice** (`DB -> Deep Module Facade -> Contract Sync -> Frontend Feature -> Test`).
 - Follow `.agents/rules/tdd.md` (Red -> Green against the public facade using the cloned sandbox DB).
 - Run fast `./.agents/scripts/verify.sh --affected` during coding iterations so only modified vertical modules are tested.
-- Commit all changes to `feat/<ticket-id>` using Conventional Commit subjects with `Ticket:` / `Verified:` trailers.
+- Commit all changes to `feat/<ticket-id>` using Conventional Commit subjects with `Ticket:` / `Verified:` / `LAYERS_TOUCHED:` trailers.
+- Include `LAYERS_TOUCHED: <comma-separated subset of: backend, ui, contracts, db, security, infra>` in the final handoff response so downstream conditional evaluators route cleanly regardless of stack.
 
-### Step 4: Spawn Smart Tester Sub-Agent (Fresh Context & Log Shield)
-Dispatch a fresh sub-agent with the instructions from `.agents/agents/tester.md`:
-- Inspect `git diff main...HEAD` inside `.worktrees/wt-<ticket-id>`.
-- Select and run the appropriate verification tier (`--affected` + neighboring module callers + E2E smoke tests + Geometry/Text-Range Diagnostic Radar if public facades/UI changed), saving local UI verification screenshots (`1440x900`, `1024x768`, `390x844`) into `.agents/evidence/<ticket-id>/` (gitignored).
-- Keep raw test logs in the worktree. Return `TEST_VERDICT: PASSED` or `TEST_VERDICT: FAILED` with the commit ID, evidence paths, and a short diagnosis if the check failed.
-- If `TEST_VERDICT: FAILED`, pass the diagnosis to a fresh Implementer sub-agent and repeat.
+### Step 4: Deterministic Verify-Gate & Parallel Evaluation Fan-Out (Fresh Contexts)
+Run the deterministic gate (`./.agents/scripts/verify.sh --affected`) inside `.worktrees/wt-<ticket-id>`. If it fails, send the failure tail back to a fresh Implementer sub-agent immediately.
 
-### Step 5: Spawn UI Polisher Sub-Agent (Conditional — UI Changes Only)
-When `git diff main...HEAD` modifies UI/frontend files (`*.html`, `*.css`, `*.scss`, `*.sass`, `*.less`, `*.tsx`, `*.jsx`, `*.vue`, `*.svelte`, `dashboard.mjs`) and `.agents/agents/ui-polisher.md` exists, dispatch a fresh `ui-polisher` sub-agent:
-- Crop the 3-viewport screenshots (`1440x900`, `1024x768`, `390x844`) into 4–5 zoomed regions per viewport with `.agents/scripts/ui-ref.py` and inspect every crop individually for alignment, symmetry, zero orphan wraps, Progressive Compaction, typography, and `/aw-antislop` craft.
-- Return `POLISH_VERDICT: APPROVED` to proceed to Reviewer, or `POLISH_VERDICT: POLISH_REQUIRED` with a region-by-region defect list to send back to a fresh Implementer sub-agent and re-verify.
+Once the deterministic gate passes, launch **all applicable read-only evaluators in parallel**, each in its own fresh context window:
+1. **Smart Tester (`tester`) — always:** Follow `.agents/agents/tester.md`. Inspect `git diff main...HEAD`, select and run the appropriate verification tier (`--affected` + neighboring module callers + E2E smoke tests + Geometry/Text-Range Diagnostic Radar if public facades/UI changed), save local UI verification screenshots (`1440x900`, `1024x768`, `390x844`) into `.agents/evidence/<ticket-id>/`, keep raw logs in the worktree, and return `TEST_VERDICT: PASSED` or `TEST_VERDICT: FAILED` with a short root-cause diagnosis.
+2. **Independent Reviewer (`reviewer`) — always:** Follow `.agents/agents/reviewer.md` and `.agents/rules/code-review.md`. Inspect `git diff main...HEAD` across both axes (Spec & Doubt + Deep Modules & Architecture) and return `REVIEW_DECISION: APPROVED` or `REVIEW_DECISION: CHANGES_REQUESTED` with concise, actionable fixes.
+3. **UI Polisher (`ui-polisher`) — conditional:** Launch in parallel when `orchestration.roles.uiPolisher.enabled` is not `false`, `LAYERS_TOUCHED` includes `ui` or `frontend` (falling back to a `git diff` UI file extension check only if `LAYERS_TOUCHED` was omitted), and `.agents/agents/ui-polisher.md` exists. Follow `.agents/agents/ui-polisher.md` to inspect 3-viewport zoomed crops with `.agents/scripts/ui-ref.py` and return `POLISH_VERDICT: APPROVED` or `POLISH_VERDICT: POLISH_REQUIRED` with a region-by-region defect list.
 
-### Step 6: Spawn Reviewer Sub-Agent (Fresh Context)
-Dispatch a fresh sub-agent with the instructions from `.agents/agents/reviewer.md` and `.agents/rules/code-review.md`:
-- Inspect `git diff main...HEAD` inside `.worktrees/wt-<ticket-id>`.
-- If `REVIEW_DECISION: CHANGES_REQUESTED`, send the exact feedback to a fresh Implementer sub-agent and re-verify (up to `maxReviewIterations`).
+### Step 5: Fan-In Aggregation & Single-Pass Retry
+Wait for all launched parallel evaluators to complete:
+- If **all** launched evaluators pass (`TEST_VERDICT: PASSED`, `REVIEW_DECISION: APPROVED`, and if launched `POLISH_VERDICT: APPROVED`), proceed straight to Step 6 (`merger`).
+- If **one or more** evaluators fail, concatenate **all** failing outputs into a single structured feedback block (`=== TESTER FEEDBACK ===`, `=== UI POLISHER FEEDBACK ===`, `=== REVIEWER FEEDBACK ===`) and dispatch **one** fresh Implementer retry pass (up to `maxReviewIterations`). Every modified candidate commit re-enters the deterministic gate and parallel evaluation fan-out.
 
-### Step 7: Confirm Delivery & Spawn Merger Sub-Agent
-Once `REVIEW_DECISION: APPROVED`, share the verified commit, acceptance results, and evidence. In the interactive flow, ask whether to proceed with the configured PR or merge step, revise the result, or inspect the evidence. Wait for the user to approve the verified commit. If they request a change, return to the Implementer and repeat the verification and delivery checkpoint for the new commit.
+### Step 6: Confirm Delivery & Spawn Merger Sub-Agent
+Once all parallel evaluators pass, share the verified commit, acceptance results, and evidence. In the interactive flow, ask whether to proceed with the configured PR or merge step, revise the result, or inspect the evidence. Wait for the user to approve the verified commit. If they request a change, return to the Implementer and repeat the verification and delivery checkpoint for the new commit.
 
 After approval:
 - Merge `feat/<ticket-id>` into the base branch (or open a PR if `mergeStrategy == "pr"`).

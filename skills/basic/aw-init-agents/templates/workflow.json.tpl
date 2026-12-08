@@ -128,6 +128,7 @@
         "agentFile": ".agents/agents/tester.md"
       },
       "uiPolisher": {
+        "enabled": true,
         "provider": "claude",
         "model": "claude-opus-4-6",
         "agentFile": ".agents/agents/ui-polisher.md"

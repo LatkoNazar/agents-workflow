@@ -23,6 +23,7 @@ if [[ -f "$WORKFLOW_JSON" ]] && command -v jq >/dev/null 2>&1; then
   TEST_MODEL="$(jq -r '.orchestration.roles.tester.model // "claude-sonnet-4-6"' "$WORKFLOW_JSON")"
   REV_PROVIDER="$(jq -r '.orchestration.roles.reviewer.provider // "claude"' "$WORKFLOW_JSON")"
   REV_MODEL="$(jq -r '.orchestration.roles.reviewer.model // "claude-opus-4-6"' "$WORKFLOW_JSON")"
+  UI_POLISHER_ENABLED="$(jq -r 'if .orchestration.roles.uiPolisher.enabled == false then "false" else "true" end' "$WORKFLOW_JSON")"
   UI_POLISHER_PROVIDER="$(jq -r --arg fallback "$REV_PROVIDER" '.orchestration.roles.uiPolisher.provider // $fallback' "$WORKFLOW_JSON")"
   UI_POLISHER_MODEL="$(jq -r --arg fallback "$REV_MODEL" '.orchestration.roles.uiPolisher.model // $fallback' "$WORKFLOW_JSON")"
   MERGE_PROVIDER="$(jq -r '.orchestration.roles.merger.provider // "claude"' "$WORKFLOW_JSON")"
@@ -39,6 +40,7 @@ else
   TEST_MODEL="claude-sonnet-4-6"
   REV_PROVIDER="claude"
   REV_MODEL="claude-opus-4-6"
+  UI_POLISHER_ENABLED="true"
   UI_POLISHER_PROVIDER="$REV_PROVIDER"
   UI_POLISHER_MODEL="$REV_MODEL"
   MERGE_PROVIDER="claude"
@@ -437,13 +439,15 @@ Instructions:
 2. Follow strict TDD (.agents/rules/tdd.md): write a failing integration test against the public module facade first, then implement.
 3. Use fast ./.agents/scripts/verify.sh --affected during coding iterations so you only run tests for affected modules.
 4. Commit your changes to the current branch (feat/$ticket_id).
+5. End your final handoff response with: LAYERS_TOUCHED: <comma-separated subset of: backend, ui, contracts, db, security, infra>
 EOF
 )"
-    local impl_start impl_elapsed
+    local impl_start impl_elapsed impl_output
     impl_start="$(date +%s)"
-    run_agent_in_dir "$wt_dir" "$IMPL_PROVIDER" "$IMPL_MODEL" "$impl_prompt" "implementer" "$tokens_file"
+    impl_output="$(run_agent_in_dir "$wt_dir" "$IMPL_PROVIDER" "$IMPL_MODEL" "$impl_prompt" "implementer" "$tokens_file" || true)"
     impl_elapsed=$(( $(date +%s) - impl_start ))
     read_tokens_file "$tokens_file"
+    printf '%s\n' "$impl_output"
 
     echo "--> [$ticket_id] Running deterministic verify-gate (./.agents/scripts/verify.sh --affected)..."
     FROM_AGENT="implementer" TO_AGENT="verify-gate" DURATION_SEC="$impl_elapsed" VERDICT="HANDOFF" \
@@ -470,10 +474,28 @@ $gate_tail"
       continue
     fi
 
-    echo "--> [$ticket_id] Running Smart Tester Sub-Agent ($TEST_PROVIDER / $TEST_MODEL)..."
-    FROM_AGENT="verify-gate" TO_AGENT="tester" DURATION_SEC="$gate_elapsed" VERDICT="PASSED" \
-      write_runtime_state "$ticket_id" "verify-gate" "$attempt" 0 "Deterministic verify.sh --affected passed; handing off to Smart Tester ($TEST_PROVIDER / $TEST_MODEL)" "$gate_tail"
-    local test_prompt
+    local layers_line touched_ui run_ui_polisher
+    layers_line="$(printf '%s\n' "$impl_output" | grep -iE 'LAYERS_TOUCHED:' | tail -n1 || true)"
+    if [[ -z "$layers_line" ]]; then
+      layers_line="$(cd "$wt_dir" && git log -1 --pretty=%B 2>/dev/null | grep -iE 'LAYERS_TOUCHED:' | tail -n1 || true)"
+    fi
+    touched_ui=false
+    if [[ -n "$layers_line" ]]; then
+      if printf '%s\n' "$layers_line" | grep -iqE '\b(ui|frontend)\b'; then
+        touched_ui=true
+      fi
+    else
+      if (cd "$wt_dir" && git diff --name-only "${BASE_BRANCH}...HEAD" 2>/dev/null | grep -qE '\.(html|css|scss|sass|less|tsx|jsx|vue|svelte)$|dashboard\.mjs'); then
+        touched_ui=true
+      fi
+    fi
+
+    run_ui_polisher=false
+    if [[ "$UI_POLISHER_ENABLED" == "true" && "$touched_ui" == "true" && -f "$REPO_ROOT/.agents/agents/ui-polisher.md" ]]; then
+      run_ui_polisher=true
+    fi
+
+    local test_prompt rev_prompt polish_prompt
     test_prompt="$(cat <<EOF
 You are the Tester Sub-Agent running in a fresh context window.
 Read .agents/agents/tester.md.
@@ -482,66 +504,6 @@ Inspect git diff ${BASE_BRANCH}...HEAD, select and run the appropriate verificat
 - TEST_VERDICT: FAILED (followed by a concise 5-10 line root-cause diagnosis).
 EOF
 )"
-    local test_start test_elapsed test_output test_tail
-    test_start="$(date +%s)"
-    test_output="$(run_agent_in_dir "$wt_dir" "$TEST_PROVIDER" "$TEST_MODEL" "$test_prompt" "tester" "$tokens_file" || true)"
-    test_elapsed=$(( $(date +%s) - test_start ))
-    read_tokens_file "$tokens_file"
-    test_tail="$(printf '%s' "$test_output" | tail -n 20)"
-    echo "$test_output"
-
-    if ! echo "$test_output" | grep -q "TEST_VERDICT: PASSED"; then
-      FROM_AGENT="tester" TO_AGENT="implementer" DURATION_SEC="$test_elapsed" VERDICT="FAILED" \
-        write_runtime_state "$ticket_id" "tester" "$attempt" "$LAST_CONTEXT_TOKENS" "Tester reported failure; retrying" "$test_tail"
-      feedback="$test_output"
-      attempt=$((attempt + 1))
-      continue
-    fi
-
-    local ui_changed=false
-    if (cd "$wt_dir" && git diff --name-only "${BASE_BRANCH}...HEAD" 2>/dev/null | grep -qE '\.(html|css|scss|sass|less|tsx|jsx|vue|svelte)$|dashboard\.mjs'); then
-      ui_changed=true
-    fi
-
-    if [[ "$ui_changed" == "true" && -f "$REPO_ROOT/.agents/agents/ui-polisher.md" ]]; then
-      echo "--> [$ticket_id] Running UI Polisher Sub-Agent ($UI_POLISHER_PROVIDER / $UI_POLISHER_MODEL)..."
-      FROM_AGENT="tester" TO_AGENT="ui-polisher" DURATION_SEC="$test_elapsed" VERDICT="PASSED" \
-        write_runtime_state "$ticket_id" "ui-polisher" "$attempt" "$LAST_CONTEXT_TOKENS" "Tester passed; handing off to UI Polisher ($UI_POLISHER_PROVIDER / $UI_POLISHER_MODEL)" "$test_tail"
-      local polish_prompt
-      polish_prompt="$(cat <<EOF
-You are the UI Polisher Sub-Agent running in a fresh context window.
-Read .agents/agents/ui-polisher.md.
-Ticket ID: $ticket_id
-Inspect git diff ${BASE_BRANCH}...HEAD for all UI changes, capture or reuse 3-viewport screenshots (1440x900, 1024x768, 390x844) in .agents/evidence/$ticket_id/, slice each viewport into 4-5 zoomed regions with ./.agents/scripts/ui-ref.py, inspect every crop individually for alignment, symmetry, zero orphan wraps, Progressive Compaction, typography, and /aw-antislop craft, and output either:
-- POLISH_VERDICT: APPROVED (followed by a 2-3 line summary of inspected viewports and crops)
-- POLISH_VERDICT: POLISH_REQUIRED (followed by a numbered region-by-region list of Viewport, Region/Crop, Exact Visual Flaw, and Concrete CSS/Layout Fix).
-EOF
-)"
-      local polish_start polish_elapsed polish_output polish_tail
-      polish_start="$(date +%s)"
-      polish_output="$(run_agent_in_dir "$wt_dir" "$UI_POLISHER_PROVIDER" "$UI_POLISHER_MODEL" "$polish_prompt" "ui-polisher" "$tokens_file" || true)"
-      polish_elapsed=$(( $(date +%s) - polish_start ))
-      read_tokens_file "$tokens_file"
-      polish_tail="$(printf '%s' "$polish_output" | tail -n 20)"
-      echo "$polish_output"
-
-      if ! echo "$polish_output" | grep -q "POLISH_VERDICT: APPROVED"; then
-        FROM_AGENT="ui-polisher" TO_AGENT="implementer" DURATION_SEC="$polish_elapsed" VERDICT="POLISH_REQUIRED" \
-          write_runtime_state "$ticket_id" "ui-polisher" "$attempt" "$LAST_CONTEXT_TOKENS" "UI Polisher requested visual polish fixes; retrying implementer" "$polish_tail"
-        feedback="$polish_output"
-        attempt=$((attempt + 1))
-        continue
-      fi
-
-      echo "--> [$ticket_id] Running Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)..."
-      FROM_AGENT="ui-polisher" TO_AGENT="reviewer" DURATION_SEC="$polish_elapsed" VERDICT="APPROVED" \
-        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "UI Polisher approved visual craft; handing off to Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)" "$polish_tail"
-    else
-      echo "--> [$ticket_id] Running Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)..."
-      FROM_AGENT="tester" TO_AGENT="reviewer" DURATION_SEC="$test_elapsed" VERDICT="PASSED" \
-        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Tester passed; handing off to Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)" "$test_tail"
-    fi
-    local rev_prompt
     rev_prompt="$(cat <<EOF
 You are the Independent Code Reviewer running in a fresh context window.
 Read .agents/agents/reviewer.md for the pushed project coding & architecture standards.
@@ -557,25 +519,152 @@ If everything passes, output the exact token: REVIEW_DECISION: APPROVED
 Otherwise, output REVIEW_DECISION: CHANGES_REQUESTED followed by concise, actionable fixes.
 EOF
 )"
-    local rev_start rev_elapsed review_output review_tail
-    rev_start="$(date +%s)"
-    review_output="$(run_agent_in_dir "$wt_dir" "$REV_PROVIDER" "$REV_MODEL" "$rev_prompt" "reviewer" "$tokens_file" || true)"
-    rev_elapsed=$(( $(date +%s) - rev_start ))
-    read_tokens_file "$tokens_file"
-    review_tail="$(printf '%s' "$review_output" | tail -n 20)"
-    echo "$review_output"
+    polish_prompt="$(cat <<EOF
+You are the UI Polisher Sub-Agent running in a fresh context window.
+Read .agents/agents/ui-polisher.md.
+Ticket ID: $ticket_id
+Inspect git diff ${BASE_BRANCH}...HEAD for all UI changes, capture or reuse 3-viewport screenshots (1440x900, 1024x768, 390x844) in .agents/evidence/$ticket_id/, slice each viewport into 4-5 zoomed regions with ./.agents/scripts/ui-ref.py, inspect every crop individually for alignment, symmetry, zero orphan wraps, Progressive Compaction, typography, and /aw-antislop craft, and output either:
+- POLISH_VERDICT: APPROVED (followed by a 2-3 line summary of inspected viewports and crops)
+- POLISH_VERDICT: POLISH_REQUIRED (followed by a numbered region-by-region list of Viewport, Region/Crop, Exact Visual Flaw, and Concrete CSS/Layout Fix).
+EOF
+)"
 
-    if echo "$review_output" | grep -q "REVIEW_DECISION: APPROVED"; then
+    local eval_tmp_dir="$RUNTIME_DIR/.${ticket_id}.eval.$$"
+    mkdir -p "$eval_tmp_dir"
+
+    echo "--> [$ticket_id] Launching parallel read-only evaluators (tester + reviewer$( [[ "$run_ui_polisher" == "true" ]] && echo " + ui-polisher" ))..."
+    FROM_AGENT="verify-gate" TO_AGENT="tester" DURATION_SEC="$gate_elapsed" VERDICT="PASSED" \
+      write_runtime_state "$ticket_id" "tester" "$attempt" 0 "Deterministic verify.sh --affected passed; launching Smart Tester ($TEST_PROVIDER / $TEST_MODEL) in parallel" "$gate_tail"
+    FROM_AGENT="verify-gate" TO_AGENT="reviewer" DURATION_SEC=0 VERDICT="PASSED" \
+      write_runtime_state "$ticket_id" "reviewer" "$attempt" 0 "Deterministic verify.sh --affected passed; launching Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL) in parallel" "$gate_tail"
+    if [[ "$run_ui_polisher" == "true" ]]; then
+      FROM_AGENT="verify-gate" TO_AGENT="ui-polisher" DURATION_SEC=0 VERDICT="PASSED" \
+        write_runtime_state "$ticket_id" "ui-polisher" "$attempt" 0 "Deterministic verify.sh --affected passed; launching UI Polisher ($UI_POLISHER_PROVIDER / $UI_POLISHER_MODEL) in parallel" "$gate_tail"
+    fi
+
+    local pid_tester pid_reviewer pid_polisher=""
+    (
+      local s
+      s="$(date +%s)"
+      run_agent_in_dir "$wt_dir" "$TEST_PROVIDER" "$TEST_MODEL" "$test_prompt" "tester" "$eval_tmp_dir/tester.tokens" > "$eval_tmp_dir/tester.out" || true
+      printf '%s\n' "$(( $(date +%s) - s ))" > "$eval_tmp_dir/tester.dur"
+    ) &
+    pid_tester="$!"
+
+    (
+      local s
+      s="$(date +%s)"
+      run_agent_in_dir "$wt_dir" "$REV_PROVIDER" "$REV_MODEL" "$rev_prompt" "reviewer" "$eval_tmp_dir/reviewer.tokens" > "$eval_tmp_dir/reviewer.out" || true
+      printf '%s\n' "$(( $(date +%s) - s ))" > "$eval_tmp_dir/reviewer.dur"
+    ) &
+    pid_reviewer="$!"
+
+    if [[ "$run_ui_polisher" == "true" ]]; then
+      (
+        local s
+        s="$(date +%s)"
+        run_agent_in_dir "$wt_dir" "$UI_POLISHER_PROVIDER" "$UI_POLISHER_MODEL" "$polish_prompt" "ui-polisher" "$eval_tmp_dir/polisher.tokens" > "$eval_tmp_dir/polisher.out" || true
+        printf '%s\n' "$(( $(date +%s) - s ))" > "$eval_tmp_dir/polisher.dur"
+      ) &
+      pid_polisher="$!"
+    fi
+
+    wait "$pid_tester" || true
+    wait "$pid_reviewer" || true
+    if [[ -n "$pid_polisher" ]]; then
+      wait "$pid_polisher" || true
+    fi
+
+    local test_output test_elapsed test_tokens test_tail
+    test_output="$(cat "$eval_tmp_dir/tester.out" 2>/dev/null || true)"
+    test_elapsed="$(cat "$eval_tmp_dir/tester.dur" 2>/dev/null || echo 0)"
+    test_tokens="$(cat "$eval_tmp_dir/tester.tokens" 2>/dev/null || echo 0)"
+    test_tail="$(printf '%s' "$test_output" | tail -n 20)"
+    printf '%s\n' "$test_output"
+
+    local review_output rev_elapsed rev_tokens review_tail
+    review_output="$(cat "$eval_tmp_dir/reviewer.out" 2>/dev/null || true)"
+    rev_elapsed="$(cat "$eval_tmp_dir/reviewer.dur" 2>/dev/null || echo 0)"
+    rev_tokens="$(cat "$eval_tmp_dir/reviewer.tokens" 2>/dev/null || echo 0)"
+    review_tail="$(printf '%s' "$review_output" | tail -n 20)"
+    printf '%s\n' "$review_output"
+
+    local polish_output="" polish_elapsed=0 polish_tokens=0 polish_tail=""
+    if [[ "$run_ui_polisher" == "true" ]]; then
+      polish_output="$(cat "$eval_tmp_dir/polisher.out" 2>/dev/null || true)"
+      polish_elapsed="$(cat "$eval_tmp_dir/polisher.dur" 2>/dev/null || echo 0)"
+      polish_tokens="$(cat "$eval_tmp_dir/polisher.tokens" 2>/dev/null || echo 0)"
+      polish_tail="$(printf '%s' "$polish_output" | tail -n 20)"
+      printf '%s\n' "$polish_output"
+    fi
+
+    rm -rf "$eval_tmp_dir"
+
+    local tester_passed=false reviewer_passed=false polisher_passed=true
+    if printf '%s\n' "$test_output" | grep -q "TEST_VERDICT: PASSED"; then
+      tester_passed=true
+      FROM_AGENT="tester" TO_AGENT="merger" DURATION_SEC="$test_elapsed" VERDICT="PASSED" \
+        write_runtime_state "$ticket_id" "tester" "$attempt" "$test_tokens" "Smart Tester passed" "$test_tail"
+    else
+      FROM_AGENT="tester" TO_AGENT="implementer" DURATION_SEC="$test_elapsed" VERDICT="FAILED" \
+        write_runtime_state "$ticket_id" "tester" "$attempt" "$test_tokens" "Smart Tester reported failure" "$test_tail"
+    fi
+
+    if [[ "$run_ui_polisher" == "true" ]]; then
+      polisher_passed=false
+      if printf '%s\n' "$polish_output" | grep -q "POLISH_VERDICT: APPROVED"; then
+        polisher_passed=true
+        FROM_AGENT="ui-polisher" TO_AGENT="merger" DURATION_SEC="$polish_elapsed" VERDICT="APPROVED" \
+          write_runtime_state "$ticket_id" "ui-polisher" "$attempt" "$polish_tokens" "UI Polisher approved visual craft" "$polish_tail"
+      else
+        FROM_AGENT="ui-polisher" TO_AGENT="implementer" DURATION_SEC="$polish_elapsed" VERDICT="POLISH_REQUIRED" \
+          write_runtime_state "$ticket_id" "ui-polisher" "$attempt" "$polish_tokens" "UI Polisher requested visual polish fixes" "$polish_tail"
+      fi
+    fi
+
+    if printf '%s\n' "$review_output" | grep -q "REVIEW_DECISION: APPROVED"; then
+      reviewer_passed=true
       FROM_AGENT="reviewer" TO_AGENT="merger" DURATION_SEC="$rev_elapsed" VERDICT="APPROVED" \
-        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Reviewer approved changes" "$review_tail"
-      approved=true
-      break
+        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$rev_tokens" "Reviewer approved changes" "$review_tail"
     else
       FROM_AGENT="reviewer" TO_AGENT="implementer" DURATION_SEC="$rev_elapsed" VERDICT="CHANGES_REQUESTED" \
-        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Reviewer requested changes; retrying" "$review_tail"
-      feedback="$review_output"
-      attempt=$((attempt + 1))
+        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$rev_tokens" "Reviewer requested changes" "$review_tail"
     fi
+
+    LAST_CONTEXT_TOKENS="$test_tokens"
+    if [[ "${rev_tokens:-0}" -gt "${LAST_CONTEXT_TOKENS:-0}" ]]; then
+      LAST_CONTEXT_TOKENS="$rev_tokens"
+    fi
+    if [[ "${polish_tokens:-0}" -gt "${LAST_CONTEXT_TOKENS:-0}" ]]; then
+      LAST_CONTEXT_TOKENS="$polish_tokens"
+    fi
+    printf '%s\n' "$LAST_CONTEXT_TOKENS" > "$tokens_file"
+
+    if [[ "$tester_passed" == "true" && "$polisher_passed" == "true" && "$reviewer_passed" == "true" ]]; then
+      approved=true
+      break
+    fi
+
+    feedback=""
+    if [[ "$tester_passed" != "true" ]]; then
+      feedback+="=== TESTER FEEDBACK ===
+$test_output
+
+"
+    fi
+    if [[ "$run_ui_polisher" == "true" && "$polisher_passed" != "true" ]]; then
+      feedback+="=== UI POLISHER FEEDBACK ===
+$polish_output
+
+"
+    fi
+    if [[ "$reviewer_passed" != "true" ]]; then
+      feedback+="=== REVIEWER FEEDBACK ===
+$review_output
+
+"
+    fi
+    attempt=$((attempt + 1))
   done
 
   if [[ "$approved" != "true" ]]; then
