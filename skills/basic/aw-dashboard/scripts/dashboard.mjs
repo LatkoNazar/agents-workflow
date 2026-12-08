@@ -3461,7 +3461,7 @@ function renderDashboardHtml() {
       cursor: pointer;
       user-select: none;
     }
-    .stream-log pre {
+    .stream-log > pre {
       margin: 6px 0 0 0;
       padding: 8px;
       background: #131316;
@@ -3474,6 +3474,17 @@ function renderDashboardHtml() {
       word-break: break-word;
       max-height: 160px;
       overflow-y: auto;
+    }
+    .event-log-details .stream-log-md,
+    .stream-log .stream-log-md {
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: #121214;
+      border: 1px solid #26262b;
+      border-radius: 8px;
+      max-height: 280px;
+      overflow-y: auto;
+      font-size: 12px;
     }
 
     .agent-graph-panel {
@@ -4386,6 +4397,8 @@ function renderDashboardHtml() {
       graphBounds: { minX: 0, minY: 0, maxX: 600, maxY: 400 },
       lastSourcesSignature: '',
       lastSpecsSignature: '',
+      lastInspectorSignature: '',
+      openDetails: new Set(),
       pollTimer: null,
       dockHeight: 184,
       inspectorWidth: getDefaultInspectorWidth(),
@@ -5406,6 +5419,21 @@ function renderDashboardHtml() {
       return status === 'overflow' ? ('OVERFLOW ' + base) : base;
     }
 
+    function bindDetailState(containerEl) {
+      if (!containerEl) return;
+      containerEl.querySelectorAll('details[data-detail-key]').forEach((el) => {
+        el.addEventListener('toggle', () => {
+          const key = el.getAttribute('data-detail-key');
+          if (!key) return;
+          if (el.open) {
+            uiState.openDetails.add(key);
+          } else {
+            uiState.openDetails.delete(key);
+          }
+        });
+      });
+    }
+
     function renderStreamTab(node, state, bodyEl) {
       const parts = [];
       parts.push(renderPhaseStepper(node));
@@ -5436,15 +5464,16 @@ function renderDashboardHtml() {
       }
 
       const allEvents = Array.isArray(node.events) ? node.events : [];
+      const indexedEvents = allEvents.map((ev, origIdx) => ({ ev, origIdx }));
       const filteredEvents = uiState.streamAgentFilter
-        ? allEvents.filter((ev) => {
+        ? indexedEvents.filter(({ ev }) => {
             const f = uiState.streamAgentFilter;
             const fromA = String(ev.from_agent || ev.phase || '').toLowerCase();
             const toA = String(ev.to_agent || '').toLowerCase();
             const ph = String(ev.phase || '').toLowerCase();
             return fromA === f || toA === f || ph === f;
           })
-        : allEvents;
+        : indexedEvents;
 
       if (filteredEvents.length === 0) {
         const emptyMsg = uiState.streamAgentFilter
@@ -5452,7 +5481,7 @@ function renderDashboardHtml() {
           : ('No agent activity events recorded for ' + escapeHtml(node.id) + ' yet.');
         parts.push('<div class="muted-placeholder">' + emptyMsg + '</div>');
       } else {
-        const cards = filteredEvents.map((ev) => {
+        const cards = filteredEvents.map(({ ev, origIdx }) => {
           const phase = String(ev.phase || 'event').toLowerCase();
           const fromAgent = String(ev.from_agent || phase).toLowerCase();
           const toAgent = String(ev.to_agent || '').toLowerCase();
@@ -5492,8 +5521,10 @@ function renderDashboardHtml() {
           const metaHtml = metaBits.length > 0
             ? '<div class="stream-meta-line">' + escapeHtml(metaBits.join(' · ')) + '</div>'
             : '';
+          const detailKey = 'log:' + node.id + ':' + (ev.ts || origIdx) + ':' + phase + ':' + origIdx;
+          const isOpen = uiState.openDetails.has(detailKey);
           const logHtml = ev.log_tail
-            ? '<details class="stream-log"><summary>Log output</summary><pre>' + escapeHtml(ev.log_tail) + '</pre></details>'
+            ? '<details class="stream-log event-log-details" data-detail-key="' + escapeHtml(detailKey) + '"' + (isOpen ? ' open' : '') + '><summary>Log output</summary><div class="md-body stream-log-md">' + renderMarkdown(ev.log_tail) + '</div></details>'
             : '';
 
           return '<div class="stream-card" style="--dot-color:' + dotColor + '">' +
@@ -5504,7 +5535,7 @@ function renderDashboardHtml() {
             '</div>' +
             (rightPills.length > 0 ? '<div class="stream-head-right">' + rightPills.join('') + '</div>' : '') +
             '</div>' +
-            '<div class="stream-msg">' + escapeHtml(ev.message || ('Phase: ' + phase)) + '</div>' +
+            '<div class="stream-msg">' + renderInlineMarkdown(ev.message || ('Phase: ' + phase)) + '</div>' +
             metaHtml +
             logHtml +
             '</div>';
@@ -5513,12 +5544,13 @@ function renderDashboardHtml() {
       }
 
       bodyEl.innerHTML = parts.join('');
+      bindDetailState(bodyEl);
 
       bodyEl.querySelectorAll('[data-agent-filter]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const role = btn.getAttribute('data-agent-filter');
           uiState.streamAgentFilter = uiState.streamAgentFilter === role ? null : role;
-          renderStreamTab(node, state, bodyEl);
+          renderInspector(state, true);
         });
       });
 
@@ -5526,7 +5558,7 @@ function renderDashboardHtml() {
       if (clearEl) {
         clearEl.addEventListener('click', () => {
           uiState.streamAgentFilter = null;
-          renderStreamTab(node, state, bodyEl);
+          renderInspector(state, true);
         });
       }
     }
@@ -6074,7 +6106,7 @@ function renderDashboardHtml() {
           '</div>' +
           '<div class="agent-detail-meta">' + metaPills.join('') + '</div>' +
           '</div>' +
-          '<div class="agent-detail-msg">' + escapeHtml(msg) + '</div>' +
+          '<div class="agent-detail-msg">' + renderInlineMarkdown(msg) + '</div>' +
           '<div class="agent-detail-foot">' +
           '<span class="stream-meta-line">Click any agent node to inspect its handoff</span>' +
           '<button type="button" class="agent-stream-btn" id="btnViewAgentStream" data-role="' + escapeHtml(streamTargetRole) + '">View in Stream &rarr;</button>' +
@@ -6172,7 +6204,7 @@ function renderDashboardHtml() {
             const role = el.getAttribute('data-agent-node');
             if (role) {
               uiState.selectedAgentRole = role;
-              renderGraphTab(node, state, bodyEl);
+              renderInspector(state, true);
             }
           });
         });
@@ -6190,7 +6222,7 @@ function renderDashboardHtml() {
           }
           uiState.agentGraphMode = 'detailed';
           uiState.agentGraphFittedFor = null;
-          renderGraphTab(node, state, bodyEl);
+          renderInspector(state, true);
         });
       }
       if (btnAbstract) {
@@ -6201,7 +6233,7 @@ function renderDashboardHtml() {
           }
           uiState.agentGraphMode = 'abstract';
           uiState.agentGraphFittedFor = null;
-          renderGraphTab(node, state, bodyEl);
+          renderInspector(state, true);
         });
       }
 
@@ -6232,7 +6264,7 @@ function renderDashboardHtml() {
           const role = viewStreamBtn.getAttribute('data-role') || null;
           uiState.streamAgentFilter = role;
           uiState.inspectorTab = 'stream';
-          renderInspector(state);
+          renderInspector(state, true);
         });
       }
     }
@@ -6297,7 +6329,7 @@ function renderDashboardHtml() {
       if (rawBtn) {
         rawBtn.addEventListener('click', () => {
           uiState.specMode = uiState.specMode === 'raw' ? 'parsed' : 'raw';
-          renderInspector(state);
+          renderInspector(state, true);
         });
       }
 
@@ -6408,8 +6440,10 @@ function renderDashboardHtml() {
             const diffHtml = hasDiff
               ? '<span class="ev-diff-pill"><span class="ev-add">+' + (c.totalAdded || 0) + '</span><span class="ev-del">-' + (c.totalDeleted || 0) + '</span></span>'
               : '';
+            const detailKey = 'files:' + node.id + ':' + (c.sha || '');
+            const isOpen = uiState.openDetails.has(detailKey);
             const filesHtml = files.length > 0
-              ? '<details class="ev-files"><summary>' + fileCount + (fileCount === 1 ? ' file changed' : ' files changed') + '</summary><div class="ev-file-list">' +
+              ? '<details class="ev-files" data-detail-key="' + escapeHtml(detailKey) + '"' + (isOpen ? ' open' : '') + '><summary>' + fileCount + (fileCount === 1 ? ' file changed' : ' files changed') + '</summary><div class="ev-file-list">' +
                 files.map((f) =>
                   '<div class="ev-file-row">' +
                   '<span class="ev-file-path" title="' + escapeHtml(f.path) + '">' + escapeHtml(f.path) + '</span>' +
@@ -6439,6 +6473,7 @@ function renderDashboardHtml() {
       }
 
       bodyEl.innerHTML = parts.join('');
+      bindDetailState(bodyEl);
 
       bodyEl.querySelectorAll('[data-copy-sha]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -6459,7 +6494,23 @@ function renderDashboardHtml() {
       });
     }
 
-    function renderInspector(state) {
+    function computeInspectorSignature(node, state) {
+      if (!node) {
+        return 'empty:' + uiState.inspectorTab;
+      }
+      const smartZoneLimit = (state && state.project && state.project.smartZoneLimitTokens) || 100000;
+      return JSON.stringify({
+        tab: uiState.inspectorTab,
+        specMode: uiState.specMode,
+        streamAgentFilter: uiState.streamAgentFilter,
+        selectedAgentRole: uiState.selectedAgentRole,
+        agentGraphMode: uiState.agentGraphMode,
+        smartZoneLimit,
+        node,
+      });
+    }
+
+    function renderInspector(state, force = false) {
       const dotEl = document.getElementById('inspectorTopicDot');
       const idEl = document.getElementById('inspectorTicketId');
       const badgesEl = document.getElementById('inspectorBadges');
@@ -6476,6 +6527,11 @@ function renderDashboardHtml() {
 
       const node = (state.nodes || []).find((n) => n.id === uiState.selectedId);
       if (!node) {
+        const emptySig = computeInspectorSignature(null, state);
+        if (!force && uiState.lastInspectorSignature === emptySig) {
+          return;
+        }
+        uiState.lastInspectorSignature = emptySig;
         dotEl.style.background = '#5d5d66';
         idEl.textContent = 'No ticket selected';
         badgesEl.innerHTML = '';
@@ -6490,6 +6546,12 @@ function renderDashboardHtml() {
         uiState.streamAgentFilter = null;
         uiState.selectedAgentRole = null;
         uiState.agentGraphFittedFor = null;
+        uiState.lastInspectorSignature = '';
+      }
+
+      const nextSig = computeInspectorSignature(node, state);
+      if (!force && uiState.lastInspectorSignature === nextSig) {
+        return;
       }
 
       dotEl.style.background = node.topicColor || '#7a7a85';
@@ -6520,6 +6582,8 @@ function renderDashboardHtml() {
       } else {
         renderStreamTab(node, state, bodyEl);
       }
+
+      uiState.lastInspectorSignature = computeInspectorSignature(node, state);
     }
 
     function getSearchMatches() {
@@ -6803,7 +6867,7 @@ function renderDashboardHtml() {
         const nextTab = btn.getAttribute('data-inspector-tab') || 'stream';
         if (uiState.inspectorTab !== nextTab) {
           uiState.inspectorTab = nextTab;
-          if (uiState.data) renderInspector(uiState.data);
+          if (uiState.data) renderInspector(uiState.data, true);
         }
       });
     });
