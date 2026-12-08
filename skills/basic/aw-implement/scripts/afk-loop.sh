@@ -353,7 +353,7 @@ find_unblocked_afk_tickets() {
     local status mode blocked_by
     status="$(grep -E '^status:' "$file" | head -n1 | awk '{print $2}' || true)"
     mode="$(grep -E '^mode:' "$file" | head -n1 | awk '{print $2}' || true)"
-    blocked_by="$(grep -E '^blocked_by:' "$file" | head -n1 | sed -E 's/^blocked_by:\s*\[?(.*)\]?/\1/' | tr -d ' "' || true)"
+    blocked_by="$(grep -E '^blocked_by:' "$file" | head -n1 | sed -E 's/^blocked_by:[[:space:]]*//' | tr -d ' "\[\]' || true)"
 
     if [[ "$status" == "ready-for-agent" || "$status" == "todo" ]] && [[ "$mode" == "afk" || -z "$mode" ]]; then
       local is_blocked=false
