@@ -2438,7 +2438,7 @@ function renderDashboardHtml() {
     .canvas-zoom-pill {
       position: absolute;
       right: 10px;
-      bottom: 52px;
+      bottom: 10px;
       z-index: 16;
       background: rgba(27, 27, 30, 0.94);
       pointer-events: auto;
@@ -2716,12 +2716,12 @@ function renderDashboardHtml() {
       position: absolute;
       bottom: 10px;
       left: 10px;
-      right: 10px;
+      right: 112px;
       z-index: 15;
       display: flex;
       flex-wrap: nowrap;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
       gap: 6px;
       pointer-events: none;
     }
@@ -2789,20 +2789,22 @@ function renderDashboardHtml() {
       display: inline-flex;
       align-items: center;
       flex-wrap: nowrap;
-      gap: 4px 10px;
-      min-height: 32px;
-      padding: 4px 10px;
-      background: rgba(27, 27, 30, 0.94);
-      border: 1px solid #2d2d31;
-      border-radius: 10px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-      pointer-events: auto;
+      gap: 4px 9px;
+      min-height: 22px;
+      padding: 2px 9px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 99px;
       font-family: var(--mono);
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--text-secondary);
       white-space: nowrap;
       flex-shrink: 0;
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
+    .status-summary-pill::-webkit-scrollbar { display: none; }
     .status-stat {
       display: inline-flex;
       align-items: center;
@@ -2885,6 +2887,15 @@ function renderDashboardHtml() {
       gap: 5px 8px;
       min-width: 0;
       flex: 1 1 auto;
+    }
+    .dock-header-right {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
+      max-width: 100%;
+      flex-shrink: 0;
     }
     .dock-title {
       font-size: 12px;
@@ -4456,8 +4467,6 @@ function renderDashboardHtml() {
         flex-shrink: 0;
         overflow-x: visible;
       }
-    }
-    @container (max-width: 620px) {
       .status-stat.is-zero {
         display: none;
       }
@@ -4465,9 +4474,6 @@ function renderDashboardHtml() {
     @container (max-width: 580px) {
       .stack-pills {
         display: none;
-      }
-      .dock-header {
-        flex-wrap: nowrap;
       }
       .dock-header-left {
         flex-wrap: nowrap;
@@ -4539,9 +4545,6 @@ function renderDashboardHtml() {
       #sourceSelect,
       #specSelect {
         font-size: 11.5px;
-      }
-      .canvas-zoom-pill {
-        bottom: 50px;
       }
     }
     @supports not (container-type: inline-size) {
@@ -4665,7 +4668,6 @@ function renderDashboardHtml() {
 
         <div class="topic-legend-bar" id="topicLegendBar">
           <div class="topic-legend-pills" id="topicLegendPills"></div>
-          <div class="status-summary-pill" id="statusSummaryPill"></div>
         </div>
       </section>
 
@@ -4678,10 +4680,13 @@ function renderDashboardHtml() {
             <span class="project-pill" id="projectNamePill">—</span>
             <div class="stack-pills" id="stackPills"></div>
           </div>
-          <span class="active-proc-badge" id="activeProcBadge">
-            <span class="active-proc-dot"></span>
-            <span id="activeProcCount">0 active</span>
-          </span>
+          <div class="dock-header-right">
+            <div class="status-summary-pill" id="statusSummaryPill"></div>
+            <span class="active-proc-badge" id="activeProcBadge">
+              <span class="active-proc-dot"></span>
+              <span id="activeProcCount">0 active</span>
+            </span>
+          </div>
         </div>
 
         <div class="kpi-row" id="kpiRow"></div>
@@ -5435,6 +5440,11 @@ function renderDashboardHtml() {
         else if (n.effectiveStatus === 'failed') failedCnt += 1;
         else if (n.effectiveStatus === 'blocked') blockedCnt += 1;
         else readyCnt += 1;
+      }
+
+      if (scoped.length === 0) {
+        summaryEl.innerHTML = '<span class="status-stat"><span class="status-stat-dot" style="background:#6f6f78"></span>0 tickets</span>';
+        return;
       }
 
       const statParts = [

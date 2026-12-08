@@ -265,13 +265,7 @@ run_agent_in_dir() {
         claude -p "$prompt" --model "$model" --dangerously-skip-permissions
         ;;
       codex)
-        local codex_args=(exec --model "$model" --approve-for-me)
-        if [[ -d "$REPO_ROOT/.git" ]]; then
-          codex_args+=(--add-dir "$REPO_ROOT/.git")
-        fi
-        if [[ -d "$REPO_ROOT/.agents" ]]; then
-          codex_args+=(--add-dir "$REPO_ROOT/.agents")
-        fi
+        local codex_args=(exec --model "$model" --dangerously-bypass-approvals-and-sandbox)
         if command -v jq >/dev/null 2>&1; then
           local jsonl_out parsed_out total_ctx used_k limit_k
           jsonl_out="$(codex "${codex_args[@]}" --json "$prompt" 2>/dev/null || true)"
