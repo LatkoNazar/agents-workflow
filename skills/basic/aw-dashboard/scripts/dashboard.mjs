@@ -2727,7 +2727,6 @@ function renderDashboardHtml() {
       gap: 6px;
       pointer-events: none;
     }
-    .topic-legend-bar::-webkit-scrollbar { display: none; }
     .topic-legend-pills {
       display: inline-flex;
       align-items: center;
@@ -2741,10 +2740,8 @@ function renderDashboardHtml() {
       flex: 0 1 auto;
       min-width: 0;
       max-width: 100%;
-      overflow-x: auto;
-      scrollbar-width: none;
+      overflow: hidden;
     }
-    .topic-legend-pills::-webkit-scrollbar { display: none; }
     .topic-chip {
       display: inline-flex;
       align-items: center;
@@ -2759,6 +2756,7 @@ function renderDashboardHtml() {
       font-size: 11px;
       font-weight: 500;
       white-space: nowrap;
+      min-width: 0;
       flex-shrink: 0;
       cursor: pointer;
       transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
@@ -2767,10 +2765,20 @@ function renderDashboardHtml() {
       background: #25252a;
       color: var(--text-primary);
     }
+    .topic-chip:focus-visible {
+      outline: 2px solid var(--accent-soft);
+      outline-offset: -1px;
+    }
     .topic-chip.active {
       background: #26262c;
       color: var(--text-primary);
       border-color: #3f3f48;
+    }
+    .topic-chip-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 132px;
     }
     .topic-chip-dot {
       width: 7px;
@@ -2781,10 +2789,159 @@ function renderDashboardHtml() {
     .topic-chip-count {
       font-family: var(--mono);
       font-size: 10px;
+      font-variant-numeric: tabular-nums;
       color: var(--text-tertiary);
     }
     .topic-chip.active .topic-chip-count {
       color: var(--text-secondary);
+    }
+    .topic-more-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 7px;
+      border: 1px solid #32323a;
+      background: #222227;
+      color: var(--text-secondary);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .topic-more-btn:hover,
+    .topic-more-btn.active {
+      background: #2b2b33;
+      color: var(--text-primary);
+      border-color: #464652;
+    }
+    .topic-more-btn:focus-visible {
+      outline: 2px solid var(--accent-soft);
+      outline-offset: -1px;
+    }
+    .topics-popover {
+      position: absolute;
+      bottom: 48px;
+      left: 10px;
+      width: 280px;
+      max-width: calc(100% - 20px);
+      max-height: 280px;
+      display: none;
+      flex-direction: column;
+      background: #1a1a1e;
+      border: 1px solid #323238;
+      border-radius: 12px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      padding: 6px;
+      z-index: 45;
+      overflow: hidden;
+    }
+    .topics-popover.open {
+      display: flex;
+    }
+    .topics-popover-search {
+      padding: 2px 2px 6px;
+      border-bottom: 1px solid #27272e;
+      margin-bottom: 4px;
+      flex-shrink: 0;
+    }
+    .topics-popover-filter {
+      width: 100%;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid #2e2e36;
+      background: #141417;
+      color: var(--text-primary);
+      font-family: var(--sans);
+      font-size: 11.5px;
+      outline: none;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    .topics-popover-filter::placeholder {
+      color: var(--text-tertiary);
+    }
+    .topics-popover-filter:focus {
+      border-color: #4a4a56;
+      background: #17171b;
+    }
+    .topics-popover-list {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .topics-popover-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background 100ms ease, color 100ms ease, border-color 100ms ease;
+    }
+    .topics-popover-item:hover {
+      background: #242429;
+      color: var(--text-primary);
+    }
+    .topics-popover-item:focus-visible {
+      outline: 2px solid var(--accent-soft);
+      outline-offset: -1px;
+    }
+    .topics-popover-item.active {
+      background: #26262d;
+      color: var(--text-primary);
+      border-color: #3f3f48;
+    }
+    .topics-popover-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .topics-popover-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .topics-popover-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: #232329;
+      border: 1px solid #2e2e36;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+    .topics-popover-item.active .topics-popover-badge {
+      background: #2c2c34;
+      border-color: #42424d;
+      color: var(--text-primary);
+    }
+    .topics-popover-empty {
+      padding: 12px 8px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-tertiary);
     }
 
     .status-summary-pill {
@@ -4536,15 +4693,6 @@ function renderDashboardHtml() {
       }
     }
     @container (max-width: 680px) {
-      .topic-legend-bar {
-        overflow-x: auto;
-        scrollbar-width: none;
-        pointer-events: auto;
-      }
-      .topic-legend-pills {
-        flex-shrink: 0;
-        overflow-x: visible;
-      }
       .status-stat.is-zero {
         display: none;
       }
@@ -4747,6 +4895,7 @@ function renderDashboardHtml() {
         <div class="topic-legend-bar" id="topicLegendBar">
           <div class="topic-legend-pills" id="topicLegendPills"></div>
         </div>
+        <div class="topics-popover" id="topicsPopover" role="dialog" aria-label="Topics"></div>
       </section>
 
       <div class="splitter splitter-h" id="splitterH" data-splitter="horizontal" role="separator" aria-orientation="horizontal"></div>
@@ -4844,6 +4993,8 @@ function renderDashboardHtml() {
       searchQuery: '',
       searchOpen: false,
       searchIndex: 0,
+      topicsPopoverOpen: false,
+      topicsPopoverQuery: '',
       zoom: 1,
       panX: 0,
       panY: 0,
@@ -5531,25 +5682,150 @@ function renderDashboardHtml() {
         : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
     }
 
+    function getTopicLegendMaxVisible(width) {
+      if (!width || width <= 0) return 3;
+      if (width <= 520) return 1;
+      if (width <= 780) return 2;
+      return 3;
+    }
+
+    function closeTopicsPopover() {
+      uiState.topicsPopoverOpen = false;
+      uiState.topicsPopoverQuery = '';
+      const pop = document.getElementById('topicsPopover');
+      if (pop) pop.classList.remove('open');
+      const moreBtn = document.getElementById('btnMoreTopics');
+      if (moreBtn) {
+        moreBtn.classList.remove('active');
+        moreBtn.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    function renderTopicsPopoverList(specs) {
+      const listEl = document.getElementById('topicsPopoverList');
+      if (!listEl) return;
+      const query = uiState.topicsPopoverQuery.trim().toLowerCase();
+      const filtered = query
+        ? specs.filter((sp) => (sp.label || '').toLowerCase().includes(query) || (sp.id || '').toLowerCase().includes(query))
+        : specs;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="topics-popover-empty">No matching topics</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((sp) => {
+        const isActive = uiState.selectedSpec === sp.id;
+        return (
+          '<button type="button" class="topics-popover-item' + (isActive ? ' active' : '') + '" data-topic-popover-pick="' + escapeHtml(sp.id) + '" title="' + escapeHtml(sp.label) + ' (' + sp.doneCount + '/' + sp.count + ' done)">' +
+          '<span class="topics-popover-dot" style="background:' + escapeHtml(sp.color || '#7a7a85') + '"></span>' +
+          '<span class="topics-popover-name">' + escapeHtml(sp.label) + '</span>' +
+          '<span class="topics-popover-badge">' + sp.doneCount + '/' + sp.count + '</span>' +
+          '</button>'
+        );
+      }).join('');
+
+      listEl.querySelectorAll('[data-topic-popover-pick]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-topic-popover-pick') || 'all';
+          uiState.selectedSpec = (uiState.selectedSpec === next && next !== 'all') ? 'all' : next;
+          uiState.hasFitted = false;
+          closeTopicsPopover();
+          renderAll();
+        });
+      });
+    }
+
+    function renderTopicsPopover(state, hasOverflow, focusFilter) {
+      const pop = document.getElementById('topicsPopover');
+      if (!pop) return;
+      const specs = Array.isArray(state && state.specs) ? state.specs : [];
+      if (!uiState.topicsPopoverOpen || !hasOverflow) {
+        closeTopicsPopover();
+        return;
+      }
+
+      const showFilter = specs.length > 6;
+      const existingFilter = pop.querySelector('#topicsPopoverFilter');
+      const existingList = pop.querySelector('#topicsPopoverList');
+
+      if (!existingList || Boolean(existingFilter) !== showFilter) {
+        pop.innerHTML =
+          (showFilter
+            ? '<div class="topics-popover-search"><input type="text" class="topics-popover-filter" id="topicsPopoverFilter" placeholder="Filter topics..." autocomplete="off" spellcheck="false" /></div>'
+            : '') +
+          '<div class="topics-popover-list" id="topicsPopoverList"></div>';
+        const filterInput = pop.querySelector('#topicsPopoverFilter');
+        if (filterInput) {
+          filterInput.value = uiState.topicsPopoverQuery;
+          filterInput.addEventListener('input', (e) => {
+            uiState.topicsPopoverQuery = e.currentTarget.value;
+            renderTopicsPopoverList(Array.isArray(uiState.data && uiState.data.specs) ? uiState.data.specs : []);
+          });
+          filterInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              closeTopicsPopover();
+              const moreBtn = document.getElementById('btnMoreTopics');
+              if (moreBtn) moreBtn.focus();
+            }
+          });
+        }
+      } else if (existingFilter && document.activeElement !== existingFilter) {
+        existingFilter.value = uiState.topicsPopoverQuery;
+      }
+
+      renderTopicsPopoverList(specs);
+      pop.classList.add('open');
+
+      if (focusFilter) {
+        const filterInput = pop.querySelector('#topicsPopoverFilter');
+        if (filterInput) filterInput.focus();
+      }
+    }
+
     function renderTopicLegend(state) {
       const pillsEl = document.getElementById('topicLegendPills');
       const summaryEl = document.getElementById('statusSummaryPill');
+      const canvasShell = document.getElementById('canvasShell');
       const specs = Array.isArray(state.specs) ? state.specs : [];
       const totalCount = (state.nodes || []).length;
+      const shellWidth = canvasShell ? canvasShell.clientWidth : 0;
+      const maxVisible = getTopicLegendMaxVisible(shellWidth);
+
+      let visibleSpecs = specs.slice(0, maxVisible);
+      if (specs.length > maxVisible && uiState.selectedSpec !== 'all') {
+        const activeInVisible = visibleSpecs.some((sp) => sp.id === uiState.selectedSpec);
+        if (!activeInVisible) {
+          const activeSpec = specs.find((sp) => sp.id === uiState.selectedSpec);
+          if (activeSpec) {
+            visibleSpecs[maxVisible - 1] = activeSpec;
+          }
+        }
+      }
+      const visibleIds = new Set(visibleSpecs.map((sp) => sp.id));
+      const overflowSpecs = specs.filter((sp) => !visibleIds.has(sp.id));
 
       const pills = [
-        '<button class="topic-chip' + (uiState.selectedSpec === 'all' ? ' active' : '') + '" data-topic-filter="all">' +
+        '<button type="button" class="topic-chip' + (uiState.selectedSpec === 'all' ? ' active' : '') + '" data-topic-filter="all">' +
         '<span>All Topics</span><span class="topic-chip-count">' + totalCount + '</span></button>'
       ];
 
-      for (const sp of specs) {
+      for (const sp of visibleSpecs) {
         const isActive = uiState.selectedSpec === sp.id;
         pills.push(
-          '<button class="topic-chip' + (isActive ? ' active' : '') + '" data-topic-filter="' + escapeHtml(sp.id) + '" title="' + escapeHtml(sp.label) + ' (' + sp.doneCount + '/' + sp.count + ' done)">' +
+          '<button type="button" class="topic-chip' + (isActive ? ' active' : '') + '" data-topic-filter="' + escapeHtml(sp.id) + '" title="' + escapeHtml(sp.label) + ' (' + sp.doneCount + '/' + sp.count + ' done)">' +
           '<span class="topic-chip-dot" style="background:' + escapeHtml(sp.color || '#7a7a85') + '"></span>' +
-          '<span>' + escapeHtml(sp.label) + '</span>' +
+          '<span class="topic-chip-label">' + escapeHtml(sp.label) + '</span>' +
           '<span class="topic-chip-count">' + sp.count + '</span>' +
           '</button>'
+        );
+      }
+
+      if (overflowSpecs.length > 0) {
+        pills.push(
+          '<button type="button" class="topic-more-btn' + (uiState.topicsPopoverOpen ? ' active' : '') + '" id="btnMoreTopics" aria-haspopup="true" aria-expanded="' + (uiState.topicsPopoverOpen ? 'true' : 'false') + '">' +
+          '+' + overflowSpecs.length + ' more</button>'
         );
       }
 
@@ -5559,9 +5835,28 @@ function renderDashboardHtml() {
           const next = btn.getAttribute('data-topic-filter') || 'all';
           uiState.selectedSpec = (uiState.selectedSpec === next && next !== 'all') ? 'all' : next;
           uiState.hasFitted = false;
+          closeTopicsPopover();
           renderAll();
         });
       });
+
+      const moreBtn = document.getElementById('btnMoreTopics');
+      if (moreBtn) {
+        moreBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (uiState.topicsPopoverOpen) {
+            closeTopicsPopover();
+          } else {
+            uiState.topicsPopoverOpen = true;
+            uiState.topicsPopoverQuery = '';
+            moreBtn.classList.add('active');
+            moreBtn.setAttribute('aria-expanded', 'true');
+            renderTopicsPopover(uiState.data, true, true);
+          }
+        });
+      }
+
+      renderTopicsPopover(state, overflowSpecs.length > 0, false);
 
       const scoped = getScopedNodes(state);
       let doneCnt = 0;
@@ -7447,11 +7742,15 @@ function renderDashboardHtml() {
         if (nextW <= 0 || nextH <= 0 || (nextW === lastW && nextH === lastH)) {
           return;
         }
+        const widthChanged = nextW !== lastW;
         lastW = nextW;
         lastH = nextH;
         if (rafId) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(() => {
           rafId = 0;
+          if (widthChanged && uiState.data) {
+            renderTopicLegend(uiState.data);
+          }
           if (uiState.hasFitted && uiState.data) {
             fitView();
           }
@@ -7581,6 +7880,13 @@ function renderDashboardHtml() {
           renderSearchPopover();
         }
       }
+      if (uiState.topicsPopoverOpen) {
+        const pop = document.getElementById('topicsPopover');
+        const moreBtn = document.getElementById('btnMoreTopics');
+        if ((!pop || !pop.contains(e.target)) && (!moreBtn || !moreBtn.contains(e.target))) {
+          closeTopicsPopover();
+        }
+      }
     });
 
     document.addEventListener('keydown', (e) => {
@@ -7591,6 +7897,9 @@ function renderDashboardHtml() {
         uiState.searchOpen = true;
         renderSearchPopover();
       } else if (e.key === 'Escape') {
+        if (uiState.topicsPopoverOpen) {
+          closeTopicsPopover();
+        }
         closeLightbox();
       }
     });
