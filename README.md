@@ -196,7 +196,7 @@ node ./.agents/scripts/dashboard.mjs
 
 ## 🏗️ Структура репозиторію цільового проекту
 
-Після виконання `/aw-init-agents` у вашому репозиторії створюється акуратна інфраструктура:
+У самому `agents-workflow` скрипти зберігаються поруч зі своїми скілами (`skills/basic/<skill>/scripts/`, а крос-агентні хуки — у `skills/basic/aw-init-agents/templates/hooks/`). Під час виконання `/aw-init-agents` або `/aw-update-agents` вони синхронізуються в єдину папку `.agents/scripts/` цільового репозиторію:
 ```text
 .agents/
 ├── workflow.json              # Конфіг Kanban, Docker-клонування, моделей та лімітів

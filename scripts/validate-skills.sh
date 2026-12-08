@@ -8,6 +8,9 @@ TEMPLATE_RULES_DIR="$ROOT_DIR/skills/basic/aw-init-agents/templates/rules"
 HAS_ERRORS=false
 SKILL_COUNT=0
 RULE_COUNT=0
+SH_COUNT=0
+PY_COUNT=0
+MJS_COUNT=0
 
 while IFS= read -r -d '' file; do
   SKILL_COUNT=$((SKILL_COUNT + 1))
@@ -44,30 +47,32 @@ for rule_dir in "$RULES_DIR" "$TEMPLATE_RULES_DIR"; do
   done < <(find "$rule_dir" -name "*.md" -print0 | sort -z)
 done
 
-for script in "$ROOT_DIR"/skills/basic/aw-init-agents/templates/scripts/*.sh; do
+while IFS= read -r -d '' script; do
+  SH_COUNT=$((SH_COUNT + 1))
   rel="${script#"$ROOT_DIR"/}"
   bash -n "$script"
   echo "✅ Valid bash syntax: $rel"
-done
+done < <(find "$SKILLS_DIR" -type f -name '*.sh' -print0 | sort -z)
 
 PYTHON_CMD="python3"
 if ! command -v python3 >/dev/null 2>&1 || ! python3 -V >/dev/null 2>&1; then
   PYTHON_CMD="python"
 fi
 
-for pyscript in "$ROOT_DIR"/skills/basic/aw-init-agents/templates/scripts/*.py; do
+while IFS= read -r -d '' pyscript; do
+  PY_COUNT=$((PY_COUNT + 1))
   rel="${pyscript#"$ROOT_DIR"/}"
-  PYTHONDONTWRITEBYTECODE=1 $PYTHON_CMD -m py_compile "$pyscript"
+  PYTHONDONTWRITEBYTECODE=1 "$PYTHON_CMD" -m py_compile "$pyscript"
   echo "✅ Valid python syntax: $rel"
-done
+done < <(find "$SKILLS_DIR" -type f -name '*.py' -print0 | sort -z)
 
 NODE_BIN="$(command -v node 2>/dev/null || true)"
 if [[ -z "$NODE_BIN" && -x "/home/nazar/.local/share/zed/node/node-v24.22.1-linux-x64/bin/node" ]]; then
   NODE_BIN="/home/nazar/.local/share/zed/node/node-v24.22.1-linux-x64/bin/node"
 fi
 
-for mjsscript in "$ROOT_DIR"/skills/basic/aw-init-agents/templates/scripts/*.mjs; do
-  [[ -e "$mjsscript" ]] || continue
+while IFS= read -r -d '' mjsscript; do
+  MJS_COUNT=$((MJS_COUNT + 1))
   rel="${mjsscript#"$ROOT_DIR"/}"
   if [[ -z "$NODE_BIN" ]]; then
     echo "❌ Node.js not found to validate $rel" >&2
@@ -76,11 +81,11 @@ for mjsscript in "$ROOT_DIR"/skills/basic/aw-init-agents/templates/scripts/*.mjs
   fi
   "$NODE_BIN" --check "$mjsscript"
   echo "✅ Valid mjs syntax: $rel"
-done
+done < <(find "$SKILLS_DIR" -type f -name '*.mjs' -print0 | sort -z)
 
 if [[ "$HAS_ERRORS" == "true" ]]; then
   exit 1
 fi
 
 echo ""
-echo "All $SKILL_COUNT skills, $RULE_COUNT rules, and template scripts validated successfully!"
+echo "All $SKILL_COUNT skills, $RULE_COUNT rules, $SH_COUNT .sh, $PY_COUNT .py, and $MJS_COUNT .mjs scripts validated successfully!"

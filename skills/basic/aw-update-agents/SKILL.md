@@ -31,11 +31,13 @@ Keep your repository's skills, internal rules, agent hooks, safety guards, and r
 
 ## Execution
 
-Run the updater script in the target repository root:
+Run the updater script in the target repository root (falling back to this skill's co-located `./scripts/update-agents.sh` if `.agents/scripts/update-agents.sh` has not been synced yet):
 
 ```bash
 if [[ -x "./.agents/scripts/update-agents.sh" ]]; then
   ./.agents/scripts/update-agents.sh
+elif [[ -x "<skill-dir>/scripts/update-agents.sh" ]]; then
+  "<skill-dir>/scripts/update-agents.sh"
 else
   npx -y skills add https://github.com/LatkoNazar/agents-workflow --all -y
   if [[ -x "./.agents/scripts/setup-hooks.sh" ]]; then

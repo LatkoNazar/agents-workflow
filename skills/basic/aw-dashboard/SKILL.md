@@ -13,11 +13,12 @@ Launch the zero-dependency, read-only web UI for inspecting the project's vertic
 
 ## Launch
 
-1. Check that `.agents/scripts/dashboard.mjs` exists in the repository (if missing, run `/aw-init-agents` or `/aw-update-agents`).
+1. Check that `.agents/scripts/dashboard.mjs` exists in the repository. If it has not been copied yet, fall back to this skill's co-located `./scripts/dashboard.mjs` (or run `/aw-init-agents` / `/aw-update-agents` to sync it into `.agents/scripts/`).
 2. Start the server in the background (or a dedicated terminal tab), forwarding any user-supplied `--port` or `--host` argument:
    ```bash
    node ./.agents/scripts/dashboard.mjs --port 4321
    ```
+   *(If `.agents/scripts/dashboard.mjs` is not present yet, run `node <skill-dir>/scripts/dashboard.mjs --port 4321`.)*
    - Default URL: `http://127.0.0.1:4321`
    - Environment overrides: `DASHBOARD_PORT`, `DASHBOARD_HOST`
    - One-shot JSON snapshot (for scripting or smoke checks):

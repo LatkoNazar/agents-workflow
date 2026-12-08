@@ -124,26 +124,26 @@ If the user installed only `aw-init-agents` via `npx skills add <repo> --skill a
 
 ### Phase 4: Generate Project `.agents/` Infrastructure
 
-Using the templates in `./templates/` as your baseline, customize and write the following files into the target repository:
+Using the templates in `./templates/` and the co-located skill `scripts/` directories as your baseline, customize and write the following files into the target repository's unified `.agents/` directory:
 
-1. **`.agents/workflow.json`** (from `templates/workflow.json.tpl`):
+1. **`.agents/workflow.json`** (from `aw-init-agents/templates/workflow.json.tpl`):
    - Record the chosen Kanban provider (`local`, `github`, `trello`, `linear`), paths, and label conventions.
    - Configure the `sandbox` section: main dev compose project/containers, volumes/databases to clone (`postgres`, `mongo`, `redis`, `volumes`, `copyPaths`), base ports, and `portOffsetStep`.
    - Configure `architecture`: vertical module directories, facade file patterns, internal directory restrictions, and contract sync commands.
    - Configure `orchestration`: default template (`single-ticket`, `sequential-with-review`, `parallel-dag-with-review`), max parallel worktrees, max review retries, merge strategy (`auto-merge` or `pr`), and per-role provider/model routing (`explorer`, `planner`, `implementer`, `reviewer`, `merger`).
 
-2. **`.agents/scripts/worktree-up.sh`** (from `templates/scripts/worktree-up.sh`, `chmod +x`):
+2. **`.agents/scripts/worktree-up.sh`** (from `aw-implement/scripts/worktree-up.sh`, `chmod +x`):
    - Creates `.worktrees/wt-<ticket-id>` on branch `feat/<ticket-id>`.
    - Links/installs dependencies (`node_modules`, `.venv`, etc.).
    - Allocates a unique `WT_SLOT` and `PORT_OFFSET`.
    - Clones the full dev state (Postgres template/dump, Mongo archive clone, Redis RDB snapshot, Docker volume copy, and CoW copy of local profile/upload folders) into an isolated `wt_<ticket-id>` Docker sandbox.
    - Generates `.worktrees/wt-<ticket-id>/.env` pointing to the sandboxed services and ports.
 
-3. **`.agents/scripts/worktree-down.sh`** (from `templates/scripts/worktree-down.sh`, `chmod +x`):
+3. **`.agents/scripts/worktree-down.sh`** (from `aw-implement/scripts/worktree-down.sh`, `chmod +x`):
    - Stops and removes all containers, networks, and cloned volumes for `wt_<ticket-id>` (`docker compose -p wt_<ticket-id> down -v --remove-orphans` + drops any template-cloned DBs).
    - Removes the Git worktree `.worktrees/wt-<ticket-id>` and cleans up temporary resources.
 
-4. **`.agents/scripts/verify.sh`** (from `templates/scripts/verify.sh`, `chmod +x`):
+4. **`.agents/scripts/verify.sh`** (from `aw-implement/scripts/verify.sh`, `chmod +x`):
    - Customized to the project's actual stack.
    - Follow `lint-comments` to configure and test the project's language-aware comment adapter. Report any stack that still lacks parser coverage.
    - Runs in strict vertical order:
@@ -152,22 +152,23 @@ Using the templates in `./templates/` as your baseline, customize and write the 
      3. Contract export & frontend client/mock codegen (if multi-language / full-stack).
      4. Frontend typecheck (`tsc --noEmit`), linter, and feature tests.
 
-5. **`.agents/scripts/afk-loop.sh`, `.agents/scripts/runtime-state.sh` & `.agents/scripts/dashboard.mjs`** (from `templates/scripts/`, `chmod +x`):
-   - `afk-loop.sh`: Terminal orchestrator for AFK execution (`./.agents/scripts/afk-loop.sh [ticket-id | --all]`). Supports `single-ticket`, `sequential-with-review`, and `parallel-dag-with-review` across unblocked `AFK` tickets using the CLI commands and models configured in `.agents/workflow.json`, emitting live telemetry to `.agents/runtime/<ticket-id>.json`.
-   - `runtime-state.sh`: Shared atomic telemetry writer called by `worktree-up.sh`, `verify.sh`, `worktree-down.sh`, and `afk-loop.sh` to keep `.agents/runtime/<ticket-id>.json` updated even from inside isolated worktrees.
-   - `dashboard.mjs`: Zero-dependency read-only live web UI (`node ./.agents/scripts/dashboard.mjs`) visualizing the ticket DAG, critical path, complexity metrics, active worktrees, Smart Zone telemetry, and a branch/worktree graph switcher.
+5. **`.agents/scripts/afk-loop.sh`, `.agents/scripts/runtime-state.sh`, `.agents/scripts/dashboard.mjs`, `.agents/scripts/ui-ref.py`, `.agents/scripts/lint-ui.sh` & `.agents/scripts/update-agents.sh`** (`chmod +x`):
+   - `afk-loop.sh` & `runtime-state.sh` (from `aw-implement/scripts/`): Terminal orchestrator for AFK execution (`./.agents/scripts/afk-loop.sh [ticket-id | --all]`) and shared atomic telemetry writer keeping `.agents/runtime/<ticket-id>.json` updated even from inside isolated worktrees.
+   - `dashboard.mjs` (from `aw-dashboard/scripts/dashboard.mjs`): Zero-dependency read-only live web UI (`node ./.agents/scripts/dashboard.mjs`) visualizing the ticket DAG, critical path, complexity metrics, active worktrees, Smart Zone telemetry, and a branch/worktree graph switcher.
+   - `ui-ref.py` (from `aw-ui-from-reference/scripts/ui-ref.py`) & `lint-ui.sh` (from `aw-antislop/scripts/lint-ui.sh`): Reference-first UI grid/crop helper and optional UI design-token/anti-slop linter.
+   - `update-agents.sh` (from `aw-update-agents/scripts/update-agents.sh`): Safe updater that syncs skills, rules, co-located scripts, new agents, and hooks into `.agents/scripts/`.
 
-6. **Focused Sub-Agents in `.agents/agents/*.md`** (from `templates/agents/*.md`):
+6. **Focused Sub-Agents in `.agents/agents/*.md`** (from `aw-init-agents/templates/agents/*.md`):
    - Generate `explorer.md`, `implementer.md`, `tester.md`, `reviewer.md`, `merger.md`, `security-auditor.md`, `web-performance-auditor.md`, plus any agreed domain-specific sub-agents.
    - Inject the project's exact coding standards, deep-module rules, and vertical-slice requirements directly into `reviewer.md` (**Push model**).
    - Symlink or copy `.agents/agents/*.md` into `.claude/agents/` so Claude Code, Antigravity, and other tools discover them natively.
 
-7. **Autonomous Agent Rules in `.agents/rules/*.md`** (from `templates/rules/*.md`):
+7. **Autonomous Agent Rules in `.agents/rules/*.md`** (from `aw-init-agents/templates/rules/*.md`):
    - Copy internal engineering standards (`codebase-design.md`, `tdd.md`, `ddd.md`, `code-review.md`, `sync-contracts.md`, `code-simplification.md`) into `.agents/rules/`.
    - These rules govern agent behavior autonomously in the background without cluttering the user's interactive `/` slash-command menu.
 
 8. **Agent Hooks Auto-Setup (`setup-hooks.sh`) & Chrome DevTools MCP (`.mcp.json`)**:
-   - Copy `hook-pre-bash.sh`, `hook-pre-edit.sh`, `hook-stop-verify.sh`, `runtime-state.sh`, `update-agents.sh`, and `setup-hooks.sh` from `templates/scripts/` into `.agents/scripts/` (`chmod +x`).
+   - Copy `hook-pre-bash.sh`, `hook-pre-edit.sh`, `hook-stop-verify.sh`, and `setup-hooks.sh` from `aw-init-agents/templates/hooks/` into `.agents/scripts/` (`chmod +x`).
    - Run `./.agents/scripts/setup-hooks.sh`: it checks if native agent hooks exist for **Claude Code** (`.claude/settings.json`), **Codex CLI** (`.codex/hooks.json`), **Gemini CLI** (`.gemini/settings.json`), and **Cursor** (`.cursor/hooks.json`), and creates/merges all 4 simultaneously if missing:
      - **`PreToolUse` (`hook-pre-bash.sh`):** Hard-blocks (`deny`) destructive commands (`git push --force`, `git reset --hard`, `git clean -f`, `git add .env`, `rm -rf ..`) and prompts the user (`ask`) before any normal `git push` so you always control remote pushes.
      - **`PreToolUse` (`hook-pre-edit.sh` — Ticket-First Gate):** Hard-blocks (`deny`) source code edits unless at least one `.agents/tickets/*.md` file has `status: in-progress` (while always allowing edits to `.agents/*`, docs, and agent config files).

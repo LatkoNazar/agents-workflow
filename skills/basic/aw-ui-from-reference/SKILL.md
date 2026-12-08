@@ -19,6 +19,7 @@ To guarantee parallel sub-agents **never collide on files**, the main agent prep
    ```bash
    ./.agents/scripts/ui-ref.py grid <reference.png>
    ```
+   *(If `.agents/scripts/ui-ref.py` is not synced yet, run this skill's co-located `./scripts/ui-ref.py` directly.)*
    Inspect `<reference>-grid.png` to read the exact percentage bounds (`0%..100%` on X and Y) of the major layout zones.
 
 2. **Extract Shared Design Tokens Once (`READ-ONLY` for Workers):**
