@@ -2859,7 +2859,7 @@ function renderDashboardHtml() {
     .analytics-dock {
       flex: 0 0 184px;
       min-height: 124px;
-      max-height: 320px;
+      max-height: 280px;
       box-sizing: border-box;
       container-type: inline-size;
       background: var(--bg-panel);
@@ -2883,12 +2883,32 @@ function renderDashboardHtml() {
       padding: 4px 8px;
       gap: 1px;
     }
+    .analytics-dock.is-compact .kpi-val {
+      font-size: 12.5px;
+    }
     .analytics-dock.is-compact .proc-strip {
       min-height: 26px;
     }
     .analytics-dock.is-compact .proc-idle-bar,
     .analytics-dock.is-compact .proc-pill {
       height: 26px;
+    }
+    .analytics-dock.is-expanded {
+      padding: 12px 14px;
+      gap: 10px;
+    }
+    .analytics-dock.is-expanded .kpi-row {
+      gap: 10px;
+    }
+    .analytics-dock.is-expanded .kpi-tile {
+      padding: 10px 14px;
+      gap: 5px;
+    }
+    .analytics-dock.is-expanded .kpi-label {
+      font-size: 11px;
+    }
+    .analytics-dock.is-expanded .kpi-val {
+      font-size: 17px;
     }
     .analytics-dock > * {
       flex-shrink: 0;
@@ -2994,7 +3014,10 @@ function renderDashboardHtml() {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 8px;
-      flex-shrink: 0;
+      flex: 1 1 auto;
+      min-height: 0;
+      align-items: stretch;
+      align-content: stretch;
     }
     @media (max-width: 1060px) {
       .kpi-row {
@@ -3006,10 +3029,13 @@ function renderDashboardHtml() {
       border: 1px solid var(--border-card);
       border-radius: 10px;
       padding: 6px 9px;
+      height: 100%;
       display: flex;
       flex-direction: column;
+      justify-content: center;
       gap: 2px;
       min-width: 0;
+      transition: padding 160ms ease, gap 160ms ease;
     }
     .kpi-label {
       font-size: 10px;
@@ -3020,6 +3046,7 @@ function renderDashboardHtml() {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      transition: font-size 160ms ease;
     }
     .kpi-val-row {
       display: flex;
@@ -3029,12 +3056,21 @@ function renderDashboardHtml() {
     }
     .kpi-val {
       font-family: var(--mono);
-      font-size: 12.5px;
+      font-size: 13.5px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
       color: var(--text-primary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      transition: font-size 160ms ease;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .kpi-tile,
+      .kpi-label,
+      .kpi-val {
+        transition: none;
+      }
     }
     .kpi-val.accent { color: var(--accent); }
     .kpi-val.mint { color: var(--syn-mint); }
@@ -5106,9 +5142,17 @@ function renderDashboardHtml() {
     function measureDockContentMinHeight(dock, useCompact) {
       if (!dock) return 124;
       const hadCompact = dock.classList.contains('is-compact');
+      const hadExpanded = dock.classList.contains('is-expanded');
+      const prevHeight = dock.style.height;
+      const prevFlexBasis = dock.style.flexBasis;
       if (hadCompact !== useCompact) {
         dock.classList.toggle('is-compact', useCompact);
       }
+      if (hadExpanded) {
+        dock.classList.remove('is-expanded');
+      }
+      dock.style.height = 'auto';
+      dock.style.flexBasis = 'auto';
       const st = getComputedStyle(dock);
       const padTop = parseFloat(st.paddingTop) || 0;
       const padBottom = parseFloat(st.paddingBottom) || 0;
@@ -5123,8 +5167,13 @@ function renderDashboardHtml() {
         childrenHeight += child.getBoundingClientRect().height;
         visibleCount += 1;
       }
+      dock.style.height = prevHeight;
+      dock.style.flexBasis = prevFlexBasis;
       if (hadCompact !== useCompact) {
         dock.classList.toggle('is-compact', hadCompact);
+      }
+      if (hadExpanded) {
+        dock.classList.add('is-expanded');
       }
       const totalGaps = visibleCount > 1 ? rowGap * (visibleCount - 1) : 0;
       return Math.ceil(padTop + padBottom + borderTop + borderBottom + childrenHeight + totalGaps);
@@ -5133,13 +5182,13 @@ function renderDashboardHtml() {
     function clampDockHeight(height) {
       const mainCol = document.getElementById('mainCol');
       const dock = document.getElementById('analyticsDock');
-      const availableH = mainCol ? Math.round(mainCol.getBoundingClientRect().height) : (window.innerHeight || 900) - 28;
+      const colHeight = mainCol ? Math.round(mainCol.getBoundingClientRect().height) : (window.innerHeight || 900) - 28;
       const preferred = Math.round(Number(height) || 184);
-      const useCompact = preferred < 172;
+      const useCompact = preferred < 162;
       const dockContentMinHeight = measureDockContentMinHeight(dock, useCompact);
       const minH = Math.max(124, dockContentMinHeight);
-      const maxForViewport = Math.max(minH, Math.min(320, availableH - 232));
-      return Math.max(minH, Math.min(maxForViewport, preferred));
+      const maxH = Math.max(minH, Math.min(280, Math.round(colHeight * 0.42), colHeight - 232));
+      return Math.max(minH, Math.min(maxH, preferred));
     }
 
     function loadLayoutPrefs() {
@@ -5149,7 +5198,7 @@ function renderDashboardHtml() {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           if (typeof parsed.dockHeight === 'number' && parsed.dockHeight >= 112 && parsed.dockHeight <= 320) {
-            uiState.dockHeight = parsed.dockHeight;
+            uiState.dockHeight = Math.min(280, parsed.dockHeight);
           }
           if (typeof parsed.inspectorWidth === 'number' && parsed.inspectorWidth >= 380) {
             uiState.inspectorWidth = clampInspectorWidth(parsed.inspectorWidth);
@@ -5174,7 +5223,7 @@ function renderDashboardHtml() {
       const inspector = document.getElementById('inspectorPanel');
       if (window.innerWidth <= 900) {
         if (dock) {
-          dock.classList.remove('is-compact');
+          dock.classList.remove('is-compact', 'is-expanded');
           dock.style.height = '';
           dock.style.flexBasis = '';
         }
@@ -5191,7 +5240,8 @@ function renderDashboardHtml() {
       }
       const effectiveDockHeight = clampDockHeight(uiState.dockHeight);
       if (dock) {
-        dock.classList.toggle('is-compact', effectiveDockHeight < 172);
+        dock.classList.toggle('is-compact', effectiveDockHeight < 162);
+        dock.classList.toggle('is-expanded', effectiveDockHeight >= 205);
         dock.style.flexBasis = effectiveDockHeight + 'px';
         dock.style.height = effectiveDockHeight + 'px';
       }
