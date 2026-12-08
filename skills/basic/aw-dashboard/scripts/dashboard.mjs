@@ -2985,10 +2985,10 @@ function renderDashboardHtml() {
     }
 
     .inspector-panel {
-      flex: 0 0 540px;
-      width: 540px;
+      flex: 0 0 42vw;
+      width: 42vw;
       min-width: 380px;
-      max-width: 860px;
+      max-width: 65vw;
       height: 100%;
       background: var(--bg-panel);
       border: 1px solid var(--border-panel);
@@ -3121,6 +3121,11 @@ function renderDashboardHtml() {
       min-height: 0;
       overflow-y: auto;
       padding: 12px 14px 16px 14px;
+      display: flex;
+      flex-direction: column;
+    }
+    .inspector-body > * {
+      flex-shrink: 0;
     }
 
     .muted-placeholder {
@@ -3471,9 +3476,19 @@ function renderDashboardHtml() {
       overflow-y: auto;
     }
 
-    .agent-graph-shell {
+    .agent-graph-panel {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      gap: 10px;
+    }
+    .agent-graph-shell,
+    .agent-graph-wrap {
       position: relative;
-      height: 356px;
+      flex: 1 1 auto;
+      min-height: 360px;
+      height: auto;
       background-color: var(--bg-canvas);
       background-image: radial-gradient(#222227 1px, transparent 1px);
       background-size: 20px 20px;
@@ -3481,7 +3496,6 @@ function renderDashboardHtml() {
       border-radius: 12px;
       overflow: hidden;
       user-select: none;
-      margin-bottom: 12px;
     }
     .agent-graph-viewport {
       position: absolute;
@@ -3624,6 +3638,7 @@ function renderDashboardHtml() {
       font-size: 9.5px;
     }
     .agent-detail-card {
+      flex-shrink: 0;
       background: var(--bg-card);
       border: 1px solid var(--border-card);
       border-radius: 10px;
@@ -4333,8 +4348,13 @@ function renderDashboardHtml() {
   </div>
 
   <script>
-    const LAYOUT_STORAGE_KEY = 'aw_dashboard_layout_v4';
+    const LAYOUT_STORAGE_KEY = 'aw_dashboard_layout_v5';
     const PHASE_STEPS = ['worktree-up', 'implementer', 'tester', 'reviewer', 'merger', 'done'];
+
+    function getDefaultInspectorWidth() {
+      const viewportW = window.innerWidth || 1280;
+      return Math.max(520, Math.min(860, Math.round(viewportW * 0.42)));
+    }
 
     const uiState = {
       data: null,
@@ -4368,7 +4388,7 @@ function renderDashboardHtml() {
       lastSpecsSignature: '',
       pollTimer: null,
       dockHeight: 184,
-      inspectorWidth: 540,
+      inspectorWidth: getDefaultInspectorWidth(),
     };
 
     function escapeHtml(value) {
@@ -4651,8 +4671,10 @@ function renderDashboardHtml() {
 
     function clampInspectorWidth(width) {
       const viewportW = window.innerWidth || 1280;
-      const maxForViewport = Math.max(380, Math.min(860, viewportW - 360 - 36));
-      return Math.max(380, Math.min(maxForViewport, Math.round(Number(width) || 540)));
+      const maxByRatio = Math.round(viewportW * 0.65);
+      const maxByLeftCol = viewportW - 360 - 36;
+      const maxForViewport = Math.max(380, Math.min(maxByRatio, maxByLeftCol));
+      return Math.max(380, Math.min(maxForViewport, Math.round(Number(width) || getDefaultInspectorWidth())));
     }
 
     function loadLayoutPrefs() {
@@ -4664,8 +4686,8 @@ function renderDashboardHtml() {
           if (typeof parsed.dockHeight === 'number' && parsed.dockHeight >= 136 && parsed.dockHeight <= 320) {
             uiState.dockHeight = parsed.dockHeight;
           }
-          if (typeof parsed.inspectorWidth === 'number' && parsed.inspectorWidth >= 380 && parsed.inspectorWidth <= 860) {
-            uiState.inspectorWidth = parsed.inspectorWidth;
+          if (typeof parsed.inspectorWidth === 'number' && parsed.inspectorWidth >= 380) {
+            uiState.inspectorWidth = clampInspectorWidth(parsed.inspectorWidth);
           }
         }
       } catch {
@@ -5698,7 +5720,7 @@ function renderDashboardHtml() {
     function fitAgentGraph(bounds, containerEl) {
       if (!containerEl || !bounds) return;
       const w = containerEl.clientWidth || 420;
-      const h = containerEl.clientHeight || 348;
+      const h = containerEl.clientHeight || 360;
       const bw = Math.max(120, bounds.maxX - bounds.minX);
       const bh = Math.max(120, bounds.maxY - bounds.minY);
       const scale = Math.min(1.15, Math.max(0.4, Math.min((w - 24) / bw, (h - 24) / bh)));
@@ -6061,7 +6083,8 @@ function renderDashboardHtml() {
       }
 
       bodyEl.innerHTML =
-        '<div class="agent-graph-shell" id="agentGraphShell">' +
+        '<div class="agent-graph-panel">' +
+        '<div class="agent-graph-shell agent-graph-wrap" id="agentGraphShell">' +
         '<div class="agent-graph-toolbar">' +
         '<div class="agent-graph-seg" role="group" aria-label="Graph View Mode">' +
         '<button type="button" class="agent-graph-seg-btn' + (isDetailed ? ' active' : '') + '" id="btnAgModeDetailed" title="Expanded Detailed Pipeline">Detailed</button>' +
@@ -6075,7 +6098,8 @@ function renderDashboardHtml() {
         '<div class="agent-graph-viewport" id="agentGraphViewport">' + svgParts.join('') + '</div>' +
         '<div class="agent-graph-legend"><span>Drag to pan · Scroll to zoom</span></div>' +
         '</div>' +
-        detailHtml;
+        detailHtml +
+        '</div>';
 
       const shellEl = document.getElementById('agentGraphShell');
       const viewportEl = document.getElementById('agentGraphViewport');
