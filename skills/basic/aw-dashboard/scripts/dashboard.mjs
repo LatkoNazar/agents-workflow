@@ -2208,6 +2208,7 @@ function renderDashboardHtml() {
       position: relative;
       flex: 1 1 auto;
       min-height: 220px;
+      container-type: inline-size;
       background-color: var(--bg-canvas);
       background-image: radial-gradient(#222227 1px, transparent 1px);
       background-size: 24px 24px;
@@ -2391,7 +2392,10 @@ function renderDashboardHtml() {
       border-radius: 12px;
       color: var(--text-secondary);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-      transition: border-color 120ms ease, box-shadow 120ms ease;
+      transition: border-color 120ms ease, box-shadow 120ms ease, width 160ms ease, padding 160ms ease;
+    }
+    .search-box svg {
+      flex-shrink: 0;
     }
     .search-box:focus-within {
       border-color: rgba(163, 213, 245, 0.55);
@@ -4280,6 +4284,88 @@ function renderDashboardHtml() {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+    @container (max-width: 640px) {
+      .search-box {
+        width: 34px;
+        padding: 0;
+        justify-content: center;
+        gap: 0;
+        cursor: pointer;
+      }
+      .search-box .search-input {
+        width: 0;
+        padding: 0;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .search-box .search-kbd {
+        display: none;
+      }
+      .search-box:focus-within,
+      .search-box.expanded {
+        width: auto;
+        padding: 0 10px;
+        justify-content: flex-start;
+        gap: 6px;
+        cursor: text;
+      }
+      .search-box:focus-within .search-input,
+      .search-box.expanded .search-input {
+        width: 148px;
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .search-popover {
+        width: min(320px, calc(100cqi - 20px));
+      }
+      .source-select,
+      #sourceSelect,
+      #specSelect {
+        max-width: 155px;
+      }
+    }
+    @supports not (container-type: inline-size) {
+      @media (max-width: 1200px) {
+        .search-box {
+          width: 34px;
+          padding: 0;
+          justify-content: center;
+          gap: 0;
+          cursor: pointer;
+        }
+        .search-box .search-input {
+          width: 0;
+          padding: 0;
+          opacity: 0;
+          pointer-events: none;
+        }
+        .search-box .search-kbd {
+          display: none;
+        }
+        .search-box:focus-within,
+        .search-box.expanded {
+          width: auto;
+          padding: 0 10px;
+          justify-content: flex-start;
+          gap: 6px;
+          cursor: text;
+        }
+        .search-box:focus-within .search-input,
+        .search-box.expanded .search-input {
+          width: 148px;
+          opacity: 1;
+          pointer-events: auto;
+        }
+        .search-popover {
+          width: min(320px, calc(100vw - 40px));
+        }
+        .source-select,
+        #sourceSelect,
+        #specSelect {
+          max-width: 155px;
+        }
+      }
+    }
   </style>
 </head>
 <body>
@@ -4314,7 +4400,7 @@ function renderDashboardHtml() {
             </div>
 
             <div class="search-wrap" id="searchWrap">
-              <div class="search-box">
+              <div class="search-box" id="searchBox" title="Search tickets (⌘K)">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                 <input class="search-input" id="searchInput" type="text" placeholder="Search tickets..." autocomplete="off" />
                 <kbd class="search-kbd">&#8984;K</kbd>
@@ -6688,6 +6774,8 @@ function renderDashboardHtml() {
 
     function renderSearchPopover() {
       const pop = document.getElementById('searchPopover');
+      const box = document.getElementById('searchBox');
+      if (box) box.classList.toggle('expanded', Boolean(uiState.searchOpen));
       if (!pop) return;
       if (!uiState.searchOpen) {
         pop.classList.remove('open');
@@ -6940,7 +7028,13 @@ function renderDashboardHtml() {
       });
     });
 
+    const searchBox = document.getElementById('searchBox');
     const searchInput = document.getElementById('searchInput');
+    if (searchBox) {
+      searchBox.addEventListener('click', () => {
+        searchInput.focus();
+      });
+    }
     searchInput.addEventListener('focus', () => {
       uiState.searchOpen = true;
       uiState.searchIndex = 0;
