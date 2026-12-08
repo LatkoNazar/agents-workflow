@@ -47,6 +47,7 @@ Open and inspect **every single cropped image** across all 3 baseline viewports 
 2. **Zero Orphan Wraps & Progressive Compaction:**
    - Flag any single-item orphan second row (e.g., a lone `done` pill wrapping onto line 2), ragged 3-row pill clusters, or 4-row stacked toolbars.
    - At `1024x768` and `390x844`, enforce **Progressive Compaction** to preserve the primary layout silhouette: collapse wide search inputs into icon-only triggers (`🔍` opening a popover or expanding on focus), shorten verbose secondary labels, and hide low-priority hints (`⌘K`) or zero counters before letting bars wrap into multi-row stacks.
+   - **No Lazy Scrollbars (Justified Scroll Only):** Flag accidental scrollbars on fixed-structure KPI docks, headers, toolbars, or summary cards as a polish defect (scrollbars are only acceptable for genuinely unbounded content such as feeds, logs, catalogs, long docs, or large tables). Instruct `implementer` to fix tight panels via density tightening, neighbor space rebalancing, or content-safe splitter clamping instead of `overflow: auto`.
 3. **Micro-Controls & Typography:**
    - Single dropdown chevron (zero double `▼ ⌄` artifacts from native `<select>` + custom icon).
    - Clean `text-overflow: ellipsis` where truncation is intended (zero mid-character clipping).

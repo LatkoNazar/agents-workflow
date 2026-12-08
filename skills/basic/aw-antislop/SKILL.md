@@ -46,6 +46,7 @@ Breaking any Hard Gate rule is an automatic **FAIL**:
   - `document.documentElement.scrollWidth <= window.innerWidth` on both desktop (`1440px`) and mobile (`390px`).
   - Maintain equal left and right content edges (a single vertical plumb line across sections) so sections do not wobble in width.
 - **Progressive Compaction over Naive Wrapping:** At tighter viewports or split-panes, compact secondary controls (e.g., collapse wide search bars into icon-only triggers, shorten verbose dropdown/badge labels, hide low-priority shortcut hints) to preserve the 1–2 row toolbar silhouette instead of stacking 4–5 wrapped rows over the main canvas.
+- **No Lazy Scrollbars (Justified Scroll Only):** Scrollbars are only acceptable for genuinely unbounded or variable-length content (feeds, logs, catalogs, long docs, large tables). Never fix tight fixed-structure panels (KPI docks, headers, toolbars, cards) by slapping `overflow: auto` on them; instead follow this strict priority order: (1) tighten padding, gaps, and density, (2) reclaim space from flexible neighbors (e.g., canvas/workspace) and clamp splitters to content-safe minimums, (3) progressively compact secondary chrome.
 - **No Captions Under Visuals & No Fact Twice (`taste-skill`):**
   - Never add descriptive captions under images, renders, screenshots, or charts.
   - Never state the same metric, status, or fact twice on the same screen (e.g., repeating a header stat inside a card below).
