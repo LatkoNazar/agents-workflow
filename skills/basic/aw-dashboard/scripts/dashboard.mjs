@@ -2621,15 +2621,15 @@ function renderDashboardHtml() {
 
     .topic-legend-bar {
       position: absolute;
-      bottom: 12px;
-      left: 12px;
-      right: 12px;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
       z-index: 15;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       pointer-events: none;
     }
     .topic-legend-pills {
@@ -2644,7 +2644,7 @@ function renderDashboardHtml() {
       pointer-events: auto;
       flex: 0 1 auto;
       min-width: 0;
-      max-width: calc(100% - 24px);
+      max-width: 100%;
       overflow-x: auto;
       scrollbar-width: none;
     }
@@ -2694,9 +2694,10 @@ function renderDashboardHtml() {
     .status-summary-pill {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      height: 32px;
-      padding: 0 12px;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      min-height: 32px;
+      padding: 4px 10px;
       background: rgba(27, 27, 30, 0.94);
       border: 1px solid #2d2d31;
       border-radius: 10px;
@@ -2705,13 +2706,14 @@ function renderDashboardHtml() {
       font-family: var(--mono);
       font-size: 11px;
       color: var(--text-secondary);
-      white-space: nowrap;
-      flex-shrink: 0;
+      max-width: 100%;
+      min-width: 0;
     }
     .status-stat {
       display: inline-flex;
       align-items: center;
       gap: 5px;
+      white-space: nowrap;
     }
     .status-stat-dot {
       width: 6px;
@@ -2768,7 +2770,8 @@ function renderDashboardHtml() {
       flex-direction: column;
       justify-content: space-between;
       gap: 10px;
-      overflow: hidden;
+      overflow-y: auto;
+      overflow-x: hidden;
     }
 
     .dock-header {
@@ -2778,6 +2781,7 @@ function renderDashboardHtml() {
       justify-content: space-between;
       gap: 6px 10px;
       min-height: 22px;
+      flex-shrink: 0;
     }
     .dock-header-left {
       display: flex;
@@ -2860,6 +2864,7 @@ function renderDashboardHtml() {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 8px;
+      flex-shrink: 0;
     }
     @media (max-width: 1060px) {
       .kpi-row {
@@ -2922,6 +2927,7 @@ function renderDashboardHtml() {
       align-items: center;
       gap: 8px;
       min-height: 30px;
+      flex-shrink: 0;
       overflow-x: auto;
       scrollbar-width: none;
     }
@@ -4224,6 +4230,56 @@ function renderDashboardHtml() {
       font-size: 11px;
       color: var(--text-secondary);
     }
+
+    @media (max-width: 900px) {
+      html, body {
+        height: auto;
+        min-height: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+      .studio {
+        flex-direction: column;
+        gap: 12px;
+        width: 100%;
+        height: auto;
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+      .main-col {
+        flex: none;
+        width: 100%;
+        gap: 12px;
+      }
+      .canvas-shell {
+        flex: none;
+        min-height: 360px;
+        height: 380px;
+      }
+      .analytics-dock {
+        flex: none !important;
+        height: auto !important;
+        max-height: none;
+        overflow-y: visible;
+      }
+      .inspector-panel {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        flex: none !important;
+        height: auto;
+        min-height: 520px;
+      }
+      .splitter-v,
+      .splitter-h {
+        display: none;
+      }
+    }
+    @media (max-width: 520px) {
+      .kpi-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
   </style>
 </head>
 <body>
@@ -4720,6 +4776,17 @@ function renderDashboardHtml() {
     function applyLayoutPrefs() {
       const dock = document.getElementById('analyticsDock');
       const inspector = document.getElementById('inspectorPanel');
+      if (window.innerWidth <= 900) {
+        if (dock) {
+          dock.style.height = '';
+          dock.style.flexBasis = '';
+        }
+        if (inspector) {
+          inspector.style.width = '';
+          inspector.style.flexBasis = '';
+        }
+        return;
+      }
       const effectiveInspectorWidth = clampInspectorWidth(uiState.inspectorWidth);
       if (dock) {
         dock.style.flexBasis = uiState.dockHeight + 'px';
@@ -5753,9 +5820,10 @@ function renderDashboardHtml() {
       if (!containerEl || !bounds) return;
       const w = containerEl.clientWidth || 420;
       const h = containerEl.clientHeight || 360;
+      const padBottom = 54;
       const bw = Math.max(120, bounds.maxX - bounds.minX);
-      const bh = Math.max(120, bounds.maxY - bounds.minY);
-      const scale = Math.min(1.15, Math.max(0.4, Math.min((w - 24) / bw, (h - 24) / bh)));
+      const bh = Math.max(120, (bounds.maxY + padBottom) - bounds.minY);
+      const scale = Math.min(1.15, Math.max(0.32, Math.min((w - 24) / bw, (h - 24) / bh)));
       uiState.agentGraphZoom = scale;
       uiState.agentGraphPanX = (w - bw * scale) / 2 - bounds.minX * scale;
       uiState.agentGraphPanY = (h - bh * scale) / 2 - bounds.minY * scale;
