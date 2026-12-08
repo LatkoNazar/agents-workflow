@@ -23,6 +23,8 @@ if [[ -f "$WORKFLOW_JSON" ]] && command -v jq >/dev/null 2>&1; then
   TEST_MODEL="$(jq -r '.orchestration.roles.tester.model // "claude-sonnet-4-6"' "$WORKFLOW_JSON")"
   REV_PROVIDER="$(jq -r '.orchestration.roles.reviewer.provider // "claude"' "$WORKFLOW_JSON")"
   REV_MODEL="$(jq -r '.orchestration.roles.reviewer.model // "claude-opus-4-6"' "$WORKFLOW_JSON")"
+  UI_POLISHER_PROVIDER="$(jq -r --arg fallback "$REV_PROVIDER" '.orchestration.roles.uiPolisher.provider // $fallback' "$WORKFLOW_JSON")"
+  UI_POLISHER_MODEL="$(jq -r --arg fallback "$REV_MODEL" '.orchestration.roles.uiPolisher.model // $fallback' "$WORKFLOW_JSON")"
   MERGE_PROVIDER="$(jq -r '.orchestration.roles.merger.provider // "claude"' "$WORKFLOW_JSON")"
   MERGE_MODEL="$(jq -r '.orchestration.roles.merger.model // "claude-sonnet-4-6"' "$WORKFLOW_JSON")"
 else
@@ -37,6 +39,8 @@ else
   TEST_MODEL="claude-sonnet-4-6"
   REV_PROVIDER="claude"
   REV_MODEL="claude-opus-4-6"
+  UI_POLISHER_PROVIDER="$REV_PROVIDER"
+  UI_POLISHER_MODEL="$REV_MODEL"
   MERGE_PROVIDER="claude"
   MERGE_MODEL="claude-sonnet-4-6"
 fi
@@ -494,9 +498,49 @@ EOF
       continue
     fi
 
-    echo "--> [$ticket_id] Running Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)..."
-    FROM_AGENT="tester" TO_AGENT="reviewer" DURATION_SEC="$test_elapsed" VERDICT="PASSED" \
-      write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Tester passed; handing off to Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)" "$test_tail"
+    local ui_changed=false
+    if (cd "$wt_dir" && git diff --name-only "${BASE_BRANCH}...HEAD" 2>/dev/null | grep -qE '\.(html|css|scss|sass|less|tsx|jsx|vue|svelte)$|dashboard\.mjs'); then
+      ui_changed=true
+    fi
+
+    if [[ "$ui_changed" == "true" && -f "$REPO_ROOT/.agents/agents/ui-polisher.md" ]]; then
+      echo "--> [$ticket_id] Running UI Polisher Sub-Agent ($UI_POLISHER_PROVIDER / $UI_POLISHER_MODEL)..."
+      FROM_AGENT="tester" TO_AGENT="ui-polisher" DURATION_SEC="$test_elapsed" VERDICT="PASSED" \
+        write_runtime_state "$ticket_id" "ui-polisher" "$attempt" "$LAST_CONTEXT_TOKENS" "Tester passed; handing off to UI Polisher ($UI_POLISHER_PROVIDER / $UI_POLISHER_MODEL)" "$test_tail"
+      local polish_prompt
+      polish_prompt="$(cat <<EOF
+You are the UI Polisher Sub-Agent running in a fresh context window.
+Read .agents/agents/ui-polisher.md.
+Ticket ID: $ticket_id
+Inspect git diff ${BASE_BRANCH}...HEAD for all UI changes, capture or reuse 3-viewport screenshots (1440x900, 1024x768, 390x844) in .agents/evidence/$ticket_id/, slice each viewport into 4-5 zoomed regions with ./.agents/scripts/ui-ref.py, inspect every crop individually for alignment, symmetry, zero orphan wraps, Progressive Compaction, typography, and /aw-antislop craft, and output either:
+- POLISH_VERDICT: APPROVED (followed by a 2-3 line summary of inspected viewports and crops)
+- POLISH_VERDICT: POLISH_REQUIRED (followed by a numbered region-by-region list of Viewport, Region/Crop, Exact Visual Flaw, and Concrete CSS/Layout Fix).
+EOF
+)"
+      local polish_start polish_elapsed polish_output polish_tail
+      polish_start="$(date +%s)"
+      polish_output="$(run_agent_in_dir "$wt_dir" "$UI_POLISHER_PROVIDER" "$UI_POLISHER_MODEL" "$polish_prompt" "ui-polisher" "$tokens_file" || true)"
+      polish_elapsed=$(( $(date +%s) - polish_start ))
+      read_tokens_file "$tokens_file"
+      polish_tail="$(printf '%s' "$polish_output" | tail -n 20)"
+      echo "$polish_output"
+
+      if ! echo "$polish_output" | grep -q "POLISH_VERDICT: APPROVED"; then
+        FROM_AGENT="ui-polisher" TO_AGENT="implementer" DURATION_SEC="$polish_elapsed" VERDICT="POLISH_REQUIRED" \
+          write_runtime_state "$ticket_id" "ui-polisher" "$attempt" "$LAST_CONTEXT_TOKENS" "UI Polisher requested visual polish fixes; retrying implementer" "$polish_tail"
+        feedback="$polish_output"
+        attempt=$((attempt + 1))
+        continue
+      fi
+
+      echo "--> [$ticket_id] Running Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)..."
+      FROM_AGENT="ui-polisher" TO_AGENT="reviewer" DURATION_SEC="$polish_elapsed" VERDICT="APPROVED" \
+        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "UI Polisher approved visual craft; handing off to Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)" "$polish_tail"
+    else
+      echo "--> [$ticket_id] Running Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)..."
+      FROM_AGENT="tester" TO_AGENT="reviewer" DURATION_SEC="$test_elapsed" VERDICT="PASSED" \
+        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Tester passed; handing off to Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)" "$test_tail"
+    fi
     local rev_prompt
     rev_prompt="$(cat <<EOF
 You are the Independent Code Reviewer running in a fresh context window.

@@ -145,10 +145,11 @@ flowchart LR
 1. **`explorer.md`** — блискавична розвідка структури (читає тільки інтерфейси/фасади, 0% тіл функцій).
 2. **`implementer.md`** — TDD-будівник вертикальних зрізів у Git worktree з миттєвим `verify.sh --affected`.
 3. **`tester.md`** — лог-щит (захищає чат від тисяч рядків сирих логів) та жива перевірка DOM/UI у Chrome DevTools MCP.
-4. **`reviewer.md`** — безкомпромісний рев'юер у чистому вікні за принципом **Doubt-Driven (`.agents/rules/ddd.md`)** та правилами Deep Modules / Anti-Slop.
-5. **`merger.md`** — інтегратор гілок: фінальний `verify.sh --full`, мердж у `main` та знесення Docker-сандбоксу.
-6. **`security-auditor.md`** — аудит безпеки меж довіри (IDOR/BOLA, Auth bypass, HMAC-вебхуки, race conditions).
-7. **`web-performance-auditor.md`** — аудит Core Web Vitals (LCP, INP, CLS), зняття DevTools MCP трейсів та пошук важких бандлів.
+4. **`ui-polisher.md`** — спеціаліст з візуальної естетики UI: нарізає скріншоти 3 в'юпортів через `ui-ref.py` на регіони та інспектує кожен кроп на симетрію, відсутність сирітських переносів, Progressive Compaction і анти-слоп.
+5. **`reviewer.md`** — безкомпромісний рев'юер у чистому вікні за принципом **Doubt-Driven (`.agents/rules/ddd.md`)** та правилами Deep Modules / Anti-Slop.
+6. **`merger.md`** — інтегратор гілок: фінальний `verify.sh --full`, мердж у `main` та знесення Docker-сандбоксу.
+7. **`security-auditor.md`** — аудит безпеки меж довіри (IDOR/BOLA, Auth bypass, HMAC-вебхуки, race conditions).
+8. **`web-performance-auditor.md`** — аудит Core Web Vitals (LCP, INP, CLS), зняття DevTools MCP трейсів та пошук важких бандлів.
 
 ---
 
@@ -207,10 +208,11 @@ node ./.agents/scripts/dashboard.mjs
 │   ├── code-review.md
 │   ├── sync-contracts.md
 │   └── code-simplification.md
-├── agents/                    # 7 спеціалізованих субагентів
+├── agents/                    # 8 спеціалізованих субагентів
 │   ├── explorer.md
 │   ├── implementer.md
 │   ├── tester.md
+│   ├── ui-polisher.md
 │   ├── reviewer.md
 │   ├── merger.md
 │   ├── security-auditor.md

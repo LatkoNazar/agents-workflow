@@ -79,13 +79,14 @@ Cover these four decision branches (skip any question already answered by the us
   1. `explorer` (fast/cheap model for codebase reconnaissance; returns 100% contracts/paths and 0% internal code bodies)
   2. `implementer` (vertical-slice builder: DB -> Deep Module Facade -> Contract -> UI + strict TDD with fast `verify.sh --affected`)
   3. `tester` (smart verification & log-shield sub-agent: picks test blast radius from `git diff`, absorbs raw logs, returns concise diagnosis)
-  4. `reviewer` (fresh context, stronger model, pushed coding & architecture standards)
-  5. `merger` (merges worktree branch, resolves conflicts, runs final `verify.sh --full`, tears down Docker sandbox)
-  6. `security-auditor` (specialist security auditor: hunts for IDOR, Auth bypass, race conditions & leaks on sensitive changes)
-  7. `web-performance-auditor` (Core Web Vitals specialist: audits LCP, INP, CLS, Lighthouse & DevTools MCP traces)
+  4. `ui-polisher` (dedicated UI craft & visual polish auditor: crops 3-viewport screenshots with `ui-ref.py` and inspects every region for alignment, symmetry, Progressive Compaction & anti-slop)
+  5. `reviewer` (fresh context, stronger model, pushed coding & architecture standards)
+  6. `merger` (merges worktree branch, resolves conflicts, runs final `verify.sh --full`, tears down Docker sandbox)
+  7. `security-auditor` (specialist security auditor: hunts for IDOR, Auth bypass, race conditions & leaks on sensitive changes)
+  8. `web-performance-auditor` (Core Web Vitals specialist: audits LCP, INP, CLS, Lighthouse & DevTools MCP traces)
 - **Orchestration Mode:** `single-ticket`, `sequential-with-review`, or `parallel-dag-with-review`
 
-➡️ Recommended: Configure the 5 core pipeline roles + 2 specialist auditors (`security-auditor` and `web-performance-auditor`), route `implementer`/`tester` to <Sonnet/default> and `reviewer`/`security-auditor` to <Opus/top reasoning model>, with `parallel-dag-with-review` as the default mode.
+➡️ Recommended: Configure the 5 core pipeline roles + 3 specialist auditors (`ui-polisher`, `security-auditor`, and `web-performance-auditor`), route `implementer`/`tester` to <Sonnet/default> and `ui-polisher`/`reviewer`/`security-auditor` to <Opus/top reasoning model>, with `parallel-dag-with-review` as the default mode.
 ```
 
 Wait for the user's confirmation or adjustments before generating files.
@@ -159,7 +160,7 @@ Using the templates in `./templates/` and the co-located skill `scripts/` direct
    - `update-agents.sh` (from `aw-update-agents/scripts/update-agents.sh`): Safe updater that syncs skills, rules, co-located scripts, new agents, and hooks into `.agents/scripts/`.
 
 6. **Focused Sub-Agents in `.agents/agents/*.md`** (from `aw-init-agents/templates/agents/*.md`):
-   - Generate `explorer.md`, `implementer.md`, `tester.md`, `reviewer.md`, `merger.md`, `security-auditor.md`, `web-performance-auditor.md`, plus any agreed domain-specific sub-agents.
+   - Generate `explorer.md`, `implementer.md`, `tester.md`, `ui-polisher.md`, `reviewer.md`, `merger.md`, `security-auditor.md`, `web-performance-auditor.md`, plus any agreed domain-specific sub-agents.
    - Inject the project's exact coding standards, deep-module rules, and vertical-slice requirements directly into `reviewer.md` (**Push model**).
    - Symlink or copy `.agents/agents/*.md` into `.claude/agents/` so Claude Code, Antigravity, and other tools discover them natively.
 

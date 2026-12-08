@@ -1180,6 +1180,7 @@ const TRACKED_AGENT_ROLES = [
   'explorer',
   'implementer',
   'tester',
+  'ui-polisher',
   'reviewer',
   'merger',
   'security-auditor',
@@ -1187,7 +1188,7 @@ const TRACKED_AGENT_ROLES = [
 ];
 
 const CORE_GRAPH_ROLES = ['orchestrator', 'implementer', 'tester', 'reviewer', 'merger'];
-const OPTIONAL_GRAPH_ROLES = ['explorer', 'security-auditor', 'web-performance-auditor'];
+const OPTIONAL_GRAPH_ROLES = ['explorer', 'ui-polisher', 'security-auditor', 'web-performance-auditor'];
 
 const DETAILED_SUB_STAGE_DEFS = [
   { id: 'verify-gate', label: 'verify.sh Gate', parentRole: 'tester', group: 'tester-group', zeroToken: true },
@@ -1258,6 +1259,9 @@ function normalizeKnownAgentRole(rawRole) {
 function inferEventVerdict(phase, message) {
   const p = String(phase || '').toLowerCase();
   const m = String(message || '');
+  if (/\bpolish[_ ]required\b/i.test(m)) {
+    return 'POLISH_REQUIRED';
+  }
   if (/\bchanges[_ ]requested\b/i.test(m)) {
     return 'CHANGES_REQUESTED';
   }
@@ -1496,6 +1500,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
         verdict === 'MERGED' ||
         verdict === 'HANDOFF' ||
         verdict === 'CHANGES_REQUESTED' ||
+        verdict === 'POLISH_REQUIRED' ||
         verdict === 'RETRY'
       ) {
         subSt.status = 'done';
@@ -1553,6 +1558,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
         verdict === 'MERGED' ||
         verdict === 'HANDOFF' ||
         verdict === 'CHANGES_REQUESTED' ||
+        verdict === 'POLISH_REQUIRED' ||
         verdict === 'RETRY'
       ) {
         st.status = 'done';
@@ -1596,7 +1602,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
   const rtPhaseRole = runtime ? normalizeKnownAgentRole(runtime.phase) : '';
   const rtToRole = runtime ? normalizeKnownAgentRole(runtime.to_agent) : '';
   const rtVerdict = runtime && runtime.verdict ? String(runtime.verdict).toUpperCase() : '';
-  const isHandoffVerdict = rtVerdict === 'APPROVED' || rtVerdict === 'PASSED' || rtVerdict === 'HANDOFF' || rtVerdict === 'CHANGES_REQUESTED' || rtVerdict === 'RETRY';
+  const isHandoffVerdict = rtVerdict === 'APPROVED' || rtVerdict === 'PASSED' || rtVerdict === 'HANDOFF' || rtVerdict === 'CHANGES_REQUESTED' || rtVerdict === 'POLISH_REQUIRED' || rtVerdict === 'RETRY';
 
   if (isCompletedStatus(effectiveStatus) || (runtime && runtime.phase === 'done')) {
     if (observedRoles.size === 0) {
@@ -1662,6 +1668,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     .map((role) => ({ ...statsMap.get(role) }));
 
   const hasExplorer = observedRoles.has('explorer');
+  const hasUiPolisher = observedRoles.has('ui-polisher');
   const hasSecurity = observedRoles.has('security-auditor');
   const hasWebPerf = observedRoles.has('web-performance-auditor');
 
@@ -1690,7 +1697,12 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     baseEdges.push({ from: 'orchestrator', to: 'implementer', isCycle: false, label: '' });
   }
   baseEdges.push({ from: 'implementer', to: 'tester', isCycle: false, label: '' });
-  baseEdges.push({ from: 'tester', to: 'reviewer', isCycle: false, label: '' });
+  if (hasUiPolisher) {
+    baseEdges.push({ from: 'tester', to: 'ui-polisher', isCycle: false, label: '' });
+    baseEdges.push({ from: 'ui-polisher', to: 'reviewer', isCycle: false, label: '' });
+  } else {
+    baseEdges.push({ from: 'tester', to: 'reviewer', isCycle: false, label: '' });
+  }
   baseEdges.push({ from: 'reviewer', to: 'merger', isCycle: false, label: '' });
 
   if (hasSecurity) {
@@ -1703,6 +1715,9 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
   }
 
   baseEdges.push({ from: 'tester', to: 'implementer', isCycle: true, label: 'retry' });
+  if (hasUiPolisher) {
+    baseEdges.push({ from: 'ui-polisher', to: 'implementer', isCycle: true, label: 'polish required' });
+  }
   baseEdges.push({ from: 'reviewer', to: 'implementer', isCycle: true, label: 'changes requested' });
 
   const edgeKeySet = new Set(baseEdges.map((e) => `${e.from}->${e.to}`));
@@ -1740,6 +1755,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
   const reviewerParent = statsMap.get('reviewer') || createEmptyStat('reviewer');
   const explicitVerifyGate = explicitSubStages.has('verify-gate') ? subStatsMap.get('verify-gate') : null;
   const testerRetryCount = edgeCounts.get('tester->implementer') || 0;
+  const polisherRetryCount = edgeCounts.get('ui-polisher->implementer') || 0;
   const reviewerRetryCount = edgeCounts.get('reviewer->implementer') || 0;
 
   const deriveSubNode = (def) => {
@@ -1817,6 +1833,9 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
   pushMacroNode('implementer');
   for (const def of DETAILED_SUB_STAGE_DEFS) {
     detailedNodes.push(deriveSubNode(def));
+  }
+  if (hasUiPolisher) {
+    pushMacroNode('ui-polisher');
   }
   pushMacroNode('merger');
   if (hasSecurity) {
@@ -1925,24 +1944,64 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     active: proveNode.status === 'failed' || lastEdgeKey === 'tester->implementer',
   });
 
-  const testerToRevCount = edgeCounts.get('tester->reviewer')
-    || ((revSpecNode.status !== 'pending' || revArchNode.status !== 'pending') ? 1 : 0);
-  detailedEdges.push({
-    from: 'live-ui',
-    to: 'rev-spec',
-    isCycle: false,
-    label: '',
-    count: testerToRevCount,
-    active: testerToRevCount > 0 && revSpecNode.status === 'active',
-  });
-  detailedEdges.push({
-    from: 'live-ui',
-    to: 'rev-arch',
-    isCycle: false,
-    label: '',
-    count: testerToRevCount,
-    active: testerToRevCount > 0 && revArchNode.status === 'active',
-  });
+  if (hasUiPolisher) {
+    const polisherNode = detailedNodeMap.get('ui-polisher');
+    const uiToPolisherCount = edgeCounts.get('tester->ui-polisher')
+      || (polisherNode.status !== 'pending' ? 1 : 0);
+    detailedEdges.push({
+      from: 'live-ui',
+      to: 'ui-polisher',
+      isCycle: false,
+      label: '',
+      count: uiToPolisherCount,
+      active: uiToPolisherCount > 0 && polisherNode.status === 'active',
+    });
+    const polisherToRevCount = edgeCounts.get('ui-polisher->reviewer')
+      || ((revSpecNode.status !== 'pending' || revArchNode.status !== 'pending') ? 1 : 0);
+    detailedEdges.push({
+      from: 'ui-polisher',
+      to: 'rev-spec',
+      isCycle: false,
+      label: '',
+      count: polisherToRevCount,
+      active: polisherToRevCount > 0 && revSpecNode.status === 'active',
+    });
+    detailedEdges.push({
+      from: 'ui-polisher',
+      to: 'rev-arch',
+      isCycle: false,
+      label: '',
+      count: polisherToRevCount,
+      active: polisherToRevCount > 0 && revArchNode.status === 'active',
+    });
+    detailedEdges.push({
+      from: 'ui-polisher',
+      to: 'implementer',
+      isCycle: true,
+      label: 'polish required',
+      count: polisherRetryCount,
+      active: lastEdgeKey === 'ui-polisher->implementer' || (polisherRetryCount > 0 && implNode.status === 'active'),
+    });
+  } else {
+    const testerToRevCount = edgeCounts.get('tester->reviewer')
+      || ((revSpecNode.status !== 'pending' || revArchNode.status !== 'pending') ? 1 : 0);
+    detailedEdges.push({
+      from: 'live-ui',
+      to: 'rev-spec',
+      isCycle: false,
+      label: '',
+      count: testerToRevCount,
+      active: testerToRevCount > 0 && revSpecNode.status === 'active',
+    });
+    detailedEdges.push({
+      from: 'live-ui',
+      to: 'rev-arch',
+      isCycle: false,
+      label: '',
+      count: testerToRevCount,
+      active: testerToRevCount > 0 && revArchNode.status === 'active',
+    });
+  }
 
   const revToMergerCount = edgeCounts.get('reviewer->merger')
     || (mergerNode.status !== 'pending' ? 1 : 0);
@@ -3295,6 +3354,7 @@ function renderDashboardHtml() {
     .role-badge.explorer { color: #7cc4d4; border-color: rgba(124, 196, 212, 0.3); background: rgba(124, 196, 212, 0.09); }
     .role-badge.implementer { color: var(--accent); border-color: rgba(163, 213, 245, 0.3); background: rgba(163, 213, 245, 0.09); }
     .role-badge.tester { color: var(--syn-mint); border-color: rgba(126, 200, 160, 0.3); background: rgba(126, 200, 160, 0.09); }
+    .role-badge.ui-polisher { color: #f0a8c8; border-color: rgba(240, 168, 200, 0.32); background: rgba(240, 168, 200, 0.1); }
     .role-badge.reviewer { color: var(--syn-lilac); border-color: rgba(183, 156, 247, 0.3); background: rgba(183, 156, 247, 0.09); }
     .role-badge.merger { color: var(--syn-amber); border-color: rgba(229, 169, 114, 0.3); background: rgba(229, 169, 114, 0.09); }
     .role-badge.security-auditor { color: #e288a8; border-color: rgba(226, 136, 168, 0.3); background: rgba(226, 136, 168, 0.09); }
@@ -3458,6 +3518,7 @@ function renderDashboardHtml() {
       border: 1px solid rgba(163, 213, 245, 0.28);
     }
     .verdict-badge.RETRY,
+    .verdict-badge.POLISH_REQUIRED,
     .verdict-badge.CHANGES_REQUESTED {
       color: var(--syn-amber);
       background: rgba(229, 169, 114, 0.13);
@@ -5683,6 +5744,7 @@ function renderDashboardHtml() {
       if (p === 'explorer') return '#7cc4d4';
       if (p === 'implementer') return '#a3d5f5';
       if (p === 'tester' || p === 'commit' || p === 'done') return '#7ec8a0';
+      if (p === 'ui-polisher') return '#f0a8c8';
       if (p === 'reviewer') return '#b79cf7';
       if (p === 'merger') return '#e5a972';
       if (p === 'security-auditor') return '#e288a8';
@@ -5881,6 +5943,10 @@ function renderDashboardHtml() {
       if (r === 'tester') {
         return '<polyline points="-5.5,0.5 -1.8,4.2 5.8,-4.2" fill="none" stroke="' + stroke + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
       }
+      if (r === 'ui-polisher') {
+        return '<path d="M0 -6.8 L1.7 -1.7 L6.8 0 L1.7 1.7 L0 6.8 L-1.7 1.7 L-6.8 0 L-1.7 -1.7 Z" fill="none" stroke="' + stroke + '" stroke-width="1.5" stroke-linejoin="round"/>' +
+          '<circle cx="4.8" cy="-4.8" r="1.1" fill="' + stroke + '"/>';
+      }
       if (r === 'verify-gate') {
         return '<path d="M0 -6.6 L5.5 -4.2 V0.4 C5.5 3.9, 3.0 6.0, 0 7.0 C-3.0 6.0, -5.5 3.9, -5.5 0.4 V-4.2 Z" fill="none" stroke="' + stroke + '" stroke-width="1.4" stroke-linejoin="round"/>' +
           '<polyline points="-2.7,0.4 -0.7,2.4 3.0,-1.8" fill="none" stroke="' + stroke + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
@@ -5931,20 +5997,33 @@ function renderDashboardHtml() {
       const pos = new Map();
       const ids = new Set(graphNodes.map((n) => n.id));
       const hasExplorer = ids.has('explorer');
+      const hasUiPolisher = ids.has('ui-polisher');
 
       if (hasExplorer) {
         pos.set('orchestrator', { cx: 60, cy: 96 });
         pos.set('explorer', { cx: 168, cy: 96 });
         pos.set('implementer', { cx: 280, cy: 96 });
         pos.set('tester', { cx: 392, cy: 96 });
-        pos.set('reviewer', { cx: 336, cy: 230 });
-        pos.set('merger', { cx: 184, cy: 230 });
+        if (hasUiPolisher) {
+          pos.set('ui-polisher', { cx: 452, cy: 230 });
+          pos.set('reviewer', { cx: 320, cy: 230 });
+          pos.set('merger', { cx: 184, cy: 230 });
+        } else {
+          pos.set('reviewer', { cx: 336, cy: 230 });
+          pos.set('merger', { cx: 184, cy: 230 });
+        }
       } else {
         pos.set('orchestrator', { cx: 74, cy: 96 });
         pos.set('implementer', { cx: 214, cy: 96 });
         pos.set('tester', { cx: 354, cy: 96 });
-        pos.set('reviewer', { cx: 300, cy: 230 });
-        pos.set('merger', { cx: 132, cy: 230 });
+        if (hasUiPolisher) {
+          pos.set('ui-polisher', { cx: 416, cy: 230 });
+          pos.set('reviewer', { cx: 274, cy: 230 });
+          pos.set('merger', { cx: 132, cy: 230 });
+        } else {
+          pos.set('reviewer', { cx: 300, cy: 230 });
+          pos.set('merger', { cx: 132, cy: 230 });
+        }
       }
 
       const extraRoles = graphNodes.filter((n) => !pos.has(n.id));
@@ -5989,6 +6068,9 @@ function renderDashboardHtml() {
 
       pos.set('rev-spec', { cx: 548 + ox, cy: 364 });
       pos.set('rev-arch', { cx: 548 + ox, cy: 472 });
+      if (ids.has('ui-polisher')) {
+        pos.set('ui-polisher', { cx: 744 + ox, cy: 364 });
+      }
       pos.set('merger', { cx: 220 + ox, cy: 418 });
 
       const extraRoles = graphNodes.filter((n) => !pos.has(n.id));
@@ -6195,6 +6277,18 @@ function renderDashboardHtml() {
           pathD = 'M ' + sx + ' ' + sy + ' C ' + (sx - 18) + ' ' + archY + ', ' + (ex + 18) + ' ' + archY + ', ' + ex + ' ' + ey;
           pillX = (sx + ex) / 2;
           pillY = archY + 14;
+        } else if (edge.isCycle && edge.from === 'ui-polisher' && edge.to === 'implementer') {
+          const sx = p1.cx - 14;
+          const sy = p1.cy - 22;
+          const ex = p2.cx + 18;
+          const ey = p2.cy + R_OUTER + 2;
+          const c1x = p1.cx - 72;
+          const c1y = (p1.cy + p2.cy) / 2 - 18;
+          const c2x = p2.cx + 28;
+          const c2y = (p1.cy + p2.cy) / 2 - 12;
+          pathD = 'M ' + sx + ' ' + sy + ' C ' + c1x + ' ' + c1y + ', ' + c2x + ' ' + c2y + ', ' + ex + ' ' + ey;
+          pillX = (sx + ex) / 2 + 12;
+          pillY = (sy + ey) / 2 - 14;
         } else if (edge.isCycle && edge.from === 'reviewer' && edge.to === 'implementer') {
           const sx = p1.cx - 18;
           const sy = p1.cy - 20;
