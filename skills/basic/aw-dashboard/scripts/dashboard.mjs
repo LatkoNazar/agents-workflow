@@ -480,7 +480,7 @@ function enumerateGraphSources(repoRoot, gitWorktrees) {
   const sources = [
     {
       id: 'current',
-      label: currentBranch ? `Current Working Tree (${currentBranch})` : 'Current Working Tree',
+      label: currentBranch ? `Tree (${currentBranch})` : 'Tree',
       kind: 'current',
       branch: currentBranch,
     },
@@ -2294,31 +2294,30 @@ function renderDashboardHtml() {
       right: 10px;
       z-index: 20;
       display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      pointer-events: none;
-    }
-
-    .toolbar-tl {
-      display: flex;
       flex-direction: column;
-      align-items: flex-start;
-      gap: 8px;
-      min-width: 0;
-      max-width: 100%;
+      gap: 6px;
       pointer-events: none;
     }
-    .toolbar-tl > * { pointer-events: auto; }
 
-    .toolbar-row {
+    .canvas-top-row-1 {
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      max-width: 100%;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      flex-wrap: nowrap;
+      min-width: 0;
     }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex-shrink: 1;
+      pointer-events: none;
+    }
+    .toolbar-left > * { pointer-events: auto; }
 
     .pill-bar {
       display: inline-flex;
@@ -2329,16 +2328,27 @@ function renderDashboardHtml() {
       border: 1px solid #2d2d31;
       border-radius: 12px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
     }
 
-    .toolbar-tr {
+    .toolbar-right {
       display: flex;
       align-items: center;
       flex-shrink: 0;
-      margin-left: auto;
       pointer-events: none;
     }
-    .toolbar-tr > * { pointer-events: auto; }
+    .toolbar-right > * { pointer-events: auto; }
+
+    .canvas-top-row-2 {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      flex-wrap: nowrap;
+      min-width: 0;
+      pointer-events: none;
+    }
+    .canvas-top-row-2 > * { pointer-events: auto; }
 
     .icon-btn {
       display: inline-flex;
@@ -2527,18 +2537,12 @@ function renderDashboardHtml() {
       font-size: 12px;
     }
 
-    .toolbar-selects {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
     .source-pill {
+      position: relative;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 0 10px;
+      padding: 0 8px 0 10px;
       height: 32px;
       background: var(--bg-toolbar);
       border: 1px solid #2d2d31;
@@ -2546,6 +2550,11 @@ function renderDashboardHtml() {
       color: var(--text-secondary);
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
       white-space: nowrap;
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 48%;
+    }
+    .source-pill > svg:first-child {
       flex-shrink: 0;
     }
     .source-pill:hover {
@@ -2554,36 +2563,25 @@ function renderDashboardHtml() {
     .source-select,
     #sourceSelect,
     #specSelect {
-      appearance: none;
-      -webkit-appearance: none;
-      -moz-appearance: none;
       background: transparent;
-      background-image: none;
       border: none;
       color: var(--text-primary);
       font-family: var(--sans);
       font-size: 12px;
       font-weight: 500;
-      padding: 0 18px 0 0;
+      padding: 0 10px 0 0;
       cursor: pointer;
       outline: none;
-      max-width: 220px;
+      min-width: 0;
+      max-width: 100%;
+      flex: 1 1 auto;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .source-select::-ms-expand {
-      display: none;
-    }
     .source-select option {
       background: var(--bg-panel);
       color: var(--text-primary);
-    }
-    .source-chevron {
-      margin-left: -14px;
-      pointer-events: none;
-      color: var(--text-secondary);
-      flex-shrink: 0;
     }
 
     .live-pill {
@@ -2630,12 +2628,13 @@ function renderDashboardHtml() {
       right: 10px;
       z-index: 15;
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
       pointer-events: none;
     }
+    .topic-legend-bar::-webkit-scrollbar { display: none; }
     .topic-legend-pills {
       display: inline-flex;
       align-items: center;
@@ -2698,7 +2697,7 @@ function renderDashboardHtml() {
     .status-summary-pill {
       display: inline-flex;
       align-items: center;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: 4px 10px;
       min-height: 32px;
       padding: 4px 10px;
@@ -2710,8 +2709,8 @@ function renderDashboardHtml() {
       font-family: var(--mono);
       font-size: 11px;
       color: var(--text-secondary);
-      max-width: 100%;
-      min-width: 0;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .status-stat {
       display: inline-flex;
@@ -2766,6 +2765,7 @@ function renderDashboardHtml() {
       flex: 0 0 184px;
       min-height: 136px;
       max-height: 320px;
+      container-type: inline-size;
       background: var(--bg-panel);
       border: 1px solid var(--border-panel);
       border-radius: 16px;
@@ -2973,9 +2973,20 @@ function renderDashboardHtml() {
       font-family: var(--mono);
       font-size: 11px;
       white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-sizing: border-box;
       cursor: pointer;
-      flex-shrink: 0;
+      flex: 0 1 auto;
+      min-width: 0;
       transition: background 120ms ease, border-color 120ms ease;
+    }
+    .proc-pill-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
     }
     .proc-pill:hover {
       background: rgba(163, 213, 245, 0.16);
@@ -2997,7 +3008,7 @@ function renderDashboardHtml() {
     .inspector-panel {
       flex: 0 0 42vw;
       width: 42vw;
-      min-width: 380px;
+      min-width: 360px;
       max-width: 65vw;
       height: 100%;
       background: var(--bg-panel);
@@ -3708,6 +3719,8 @@ function renderDashboardHtml() {
       font-family: var(--mono);
       font-size: 10.5px;
       font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
     }
     .agent-stream-btn:hover {
@@ -4284,9 +4297,10 @@ function renderDashboardHtml() {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
-    @container (max-width: 640px) {
+    @container (max-width: 680px) {
       .search-box {
-        width: 34px;
+        width: 32px;
+        height: 36px;
         padding: 0;
         justify-content: center;
         gap: 0;
@@ -4311,23 +4325,85 @@ function renderDashboardHtml() {
       }
       .search-box:focus-within .search-input,
       .search-box.expanded .search-input {
-        width: 148px;
+        width: 140px;
         opacity: 1;
         pointer-events: auto;
       }
       .search-popover {
         width: min(320px, calc(100cqi - 20px));
       }
+      .topic-legend-bar {
+        overflow-x: auto;
+        scrollbar-width: none;
+        pointer-events: auto;
+      }
+      .topic-legend-pills {
+        flex-shrink: 0;
+        overflow-x: visible;
+      }
+    }
+    @container (max-width: 620px) {
+      .status-stat.is-zero {
+        display: none;
+      }
+    }
+    @container (max-width: 580px) {
+      .stack-pills {
+        display: none;
+      }
+      .dock-header {
+        flex-wrap: nowrap;
+      }
+      .dock-header-left {
+        flex-wrap: nowrap;
+        overflow: hidden;
+      }
+    }
+    @container (max-width: 460px) {
+      .pill-bar {
+        padding: 3px;
+        gap: 1px;
+        border-radius: 10px;
+      }
+      .icon-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+      }
+      .pill-sep {
+        margin: 0 2px;
+      }
+      .search-box {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+      }
+      .live-pill {
+        height: 26px;
+        padding: 0 8px;
+        gap: 4px;
+        font-size: 11px;
+        border-radius: 7px;
+      }
+      .live-prefix {
+        display: none;
+      }
+      .source-pill {
+        height: 30px;
+        padding: 0 6px 0 8px;
+        gap: 5px;
+      }
       .source-select,
       #sourceSelect,
       #specSelect {
-        max-width: 155px;
+        font-size: 11.5px;
       }
     }
     @supports not (container-type: inline-size) {
       @media (max-width: 1200px) {
         .search-box {
-          width: 34px;
+          width: 32px;
+          height: 36px;
           padding: 0;
           justify-content: center;
           gap: 0;
@@ -4352,17 +4428,15 @@ function renderDashboardHtml() {
         }
         .search-box:focus-within .search-input,
         .search-box.expanded .search-input {
-          width: 148px;
+          width: 140px;
           opacity: 1;
           pointer-events: auto;
         }
         .search-popover {
           width: min(320px, calc(100vw - 40px));
         }
-        .source-select,
-        #sourceSelect,
-        #specSelect {
-          max-width: 155px;
+        .stack-pills {
+          display: none;
         }
       }
     }
@@ -4375,66 +4449,64 @@ function renderDashboardHtml() {
         <div class="canvas-viewport" id="canvasViewport"></div>
 
         <div class="canvas-top-bar">
-          <div class="toolbar-tl">
-          <div class="toolbar-row">
-            <div class="pill-bar">
-              <button class="icon-btn brand-btn" id="btnBrand" title="Agents Workflow Control Room">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.5 7.5 11 15.2M15.5 7.5 13 15.2"/></svg>
-              </button>
-              <button class="icon-btn" id="btnCritical" title="Highlight Critical Path">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-              </button>
-              <button class="icon-btn" id="btnFocusChain" title="Focus Dependency Chain">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
-              </button>
-              <span class="pill-sep"></span>
-              <button class="icon-btn" id="btnZoomOut" title="Zoom Out">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              </button>
-              <button class="icon-btn" id="btnZoomIn" title="Zoom In">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              </button>
-              <button class="icon-btn" id="btnFit" title="Fit View">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-              </button>
+          <div class="canvas-top-row-1">
+            <div class="toolbar-left">
+              <div class="pill-bar">
+                <button class="icon-btn brand-btn" id="btnBrand" title="Agents Workflow Control Room">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.5 7.5 11 15.2M15.5 7.5 13 15.2"/></svg>
+                </button>
+                <button class="icon-btn" id="btnCritical" title="Highlight Critical Path">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </button>
+                <button class="icon-btn" id="btnFocusChain" title="Focus Dependency Chain">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+                </button>
+                <span class="pill-sep"></span>
+                <button class="icon-btn" id="btnZoomOut" title="Zoom Out">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <button class="icon-btn" id="btnZoomIn" title="Zoom In">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <button class="icon-btn" id="btnFit" title="Fit View">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                </button>
+              </div>
+
+              <div class="search-wrap" id="searchWrap">
+                <div class="search-box" id="searchBox" title="Search tickets (⌘K)">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input class="search-input" id="searchInput" type="text" placeholder="Search tickets..." autocomplete="off" />
+                  <kbd class="search-kbd">&#8984;K</kbd>
+                </div>
+                <div class="search-popover" id="searchPopover"></div>
+              </div>
             </div>
 
-            <div class="search-wrap" id="searchWrap">
-              <div class="search-box" id="searchBox" title="Search tickets (⌘K)">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input class="search-input" id="searchInput" type="text" placeholder="Search tickets..." autocomplete="off" />
-                <kbd class="search-kbd">&#8984;K</kbd>
+            <div class="toolbar-right">
+              <div class="pill-bar">
+                <button class="icon-btn" id="btnPause" title="Pause Live Polling"></button>
+                <button class="icon-btn" id="btnRefresh" title="Refresh Now">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+                <button class="live-pill" id="livePill">
+                  <span class="live-dot"></span>
+                  <span id="liveLabel"><span class="live-prefix">Live · </span><span class="live-pct">0%</span></span>
+                </button>
               </div>
-              <div class="search-popover" id="searchPopover"></div>
             </div>
           </div>
 
-          <div class="toolbar-selects">
+          <div class="canvas-top-row-2">
             <label class="source-pill" title="Graph Source">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
               <select class="source-select" id="sourceSelect"></select>
-              <svg class="source-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
             </label>
             <label class="source-pill" title="Filter by Topic">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
               <select class="source-select" id="specSelect"></select>
-              <svg class="source-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
             </label>
           </div>
-        </div>
-
-        <div class="toolbar-tr">
-          <div class="pill-bar">
-            <button class="icon-btn" id="btnPause" title="Pause Live Polling"></button>
-            <button class="icon-btn" id="btnRefresh" title="Refresh Now">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            </button>
-            <button class="live-pill" id="livePill">
-              <span class="live-dot"></span>
-              <span id="liveLabel">Live · 0%</span>
-            </button>
-          </div>
-        </div>
         </div>
 
         <div class="topic-legend-bar" id="topicLegendBar">
@@ -4506,6 +4578,9 @@ function renderDashboardHtml() {
 
     function getDefaultInspectorWidth() {
       const viewportW = window.innerWidth || 1280;
+      if (viewportW > 900 && viewportW <= 1200) {
+        return Math.round(viewportW * 0.45);
+      }
       return Math.max(520, Math.min(860, Math.round(viewportW * 0.42)));
     }
 
@@ -4523,6 +4598,7 @@ function renderDashboardHtml() {
       agentGraphPanY: 0,
       agentGraphFittedFor: null,
       agentGraphMode: 'detailed',
+      agentGraphBounds: null,
       specMode: 'parsed',
       highlightCritical: false,
       focusChain: false,
@@ -4826,10 +4902,18 @@ function renderDashboardHtml() {
 
     function clampInspectorWidth(width) {
       const viewportW = window.innerWidth || 1280;
+      const preferred = Math.round(Number(width) || getDefaultInspectorWidth());
+      if (viewportW > 900 && viewportW <= 1200) {
+        const minLeft = Math.max(420, Math.round(viewportW * 0.50));
+        const maxByLeftCol = viewportW - minLeft - 36;
+        const maxByRatio = Math.round(viewportW * 0.45);
+        const maxForViewport = Math.max(360, Math.min(maxByRatio, maxByLeftCol));
+        return Math.max(360, Math.min(maxForViewport, preferred));
+      }
       const maxByRatio = Math.round(viewportW * 0.65);
-      const maxByLeftCol = viewportW - 360 - 36;
+      const maxByLeftCol = viewportW - 420 - 36;
       const maxForViewport = Math.max(380, Math.min(maxByRatio, maxByLeftCol));
-      return Math.max(380, Math.min(maxForViewport, Math.round(Number(width) || getDefaultInspectorWidth())));
+      return Math.max(380, Math.min(maxForViewport, preferred));
     }
 
     function loadLayoutPrefs() {
@@ -5048,17 +5132,19 @@ function renderDashboardHtml() {
       const viewport = document.getElementById('canvasViewport');
       if (!viewport) return;
       const rect = viewport.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const b = uiState.graphBounds;
       const gw = Math.max(220, b.maxX - b.minX);
       const gh = Math.max(160, b.maxY - b.minY);
-      const padX = 56;
-      const padY = 74;
-      const availW = Math.max(180, rect.width - padX * 2);
-      const availH = Math.max(140, rect.height - padY * 2);
-      const scale = Math.min(1.15, Math.max(0.35, Math.min(availW / gw, availH / gh)));
+      const padX = 48;
+      const padTop = 96;
+      const padBottom = 56;
+      const availW = Math.max(160, rect.width - padX * 2);
+      const availH = Math.max(120, rect.height - padTop - padBottom);
+      const scale = Math.min(1.15, Math.max(0.30, Math.min(availW / gw, availH / gh)));
       uiState.zoom = scale;
-      uiState.panX = (rect.width - gw * scale) / 2 - b.minX * scale;
-      uiState.panY = (rect.height - gh * scale) / 2 - b.minY * scale;
+      uiState.panX = padX + (availW - gw * scale) / 2 - b.minX * scale;
+      uiState.panY = padTop + (availH - gh * scale) / 2 - b.minY * scale;
       uiState.hasFitted = true;
       applyViewportTransform();
     }
@@ -5137,13 +5223,13 @@ function renderDashboardHtml() {
       const pauseBtn = document.getElementById('btnPause');
       if (uiState.offline) {
         livePill.className = 'live-pill offline';
-        liveLabel.textContent = 'Offline';
+        liveLabel.innerHTML = '<span class="live-pct">Offline</span>';
       } else if (uiState.paused) {
         livePill.className = 'live-pill paused';
-        liveLabel.textContent = 'Paused · ' + scopedPct + '%';
+        liveLabel.innerHTML = '<span class="live-prefix">Paused · </span><span class="live-pct">' + scopedPct + '%</span>';
       } else {
         livePill.className = 'live-pill';
-        liveLabel.textContent = 'Live · ' + scopedPct + '%';
+        liveLabel.innerHTML = '<span class="live-prefix">Live · </span><span class="live-pct">' + scopedPct + '%</span>';
       }
 
       pauseBtn.title = uiState.paused ? 'Resume Live Polling' : 'Pause Live Polling';
@@ -5199,10 +5285,10 @@ function renderDashboardHtml() {
       }
 
       const statParts = [
-        '<span class="status-stat"><span class="status-stat-dot" style="background:#7ec8a0"></span>' + doneCnt + ' done</span>',
-        '<span class="status-stat"><span class="status-stat-dot" style="background:#a3d5f5"></span>' + activeCnt + ' active</span>',
-        '<span class="status-stat"><span class="status-stat-dot" style="background:#d4d4dc"></span>' + readyCnt + ' ready</span>',
-        '<span class="status-stat"><span class="status-stat-dot" style="background:#6f6f78"></span>' + blockedCnt + ' blocked</span>',
+        '<span class="status-stat' + (doneCnt === 0 ? ' is-zero' : '') + '"><span class="status-stat-dot" style="background:#7ec8a0"></span>' + doneCnt + ' done</span>',
+        '<span class="status-stat' + (activeCnt === 0 ? ' is-zero' : '') + '"><span class="status-stat-dot" style="background:#a3d5f5"></span>' + activeCnt + ' active</span>',
+        '<span class="status-stat' + (readyCnt === 0 ? ' is-zero' : '') + '"><span class="status-stat-dot" style="background:#d4d4dc"></span>' + readyCnt + ' ready</span>',
+        '<span class="status-stat' + (blockedCnt === 0 ? ' is-zero' : '') + '"><span class="status-stat-dot" style="background:#6f6f78"></span>' + blockedCnt + ' blocked</span>',
       ];
       if (failedCnt > 0) {
         statParts.push('<span class="status-stat" style="color:#e27878"><span class="status-stat-dot" style="background:#e27878"></span>' + failedCnt + ' failed</span>');
@@ -5230,7 +5316,7 @@ function renderDashboardHtml() {
 
       const R = 24;
       const R_OUTER = 28;
-      const colStep = 210;
+      const colStep = 228;
       const rowStep = 108;
 
       const nodeById = new Map();
@@ -5257,9 +5343,9 @@ function renderDashboardHtml() {
           const cx = colIdx * colStep;
           const cy = startY + rowIdx * rowStep;
           positions.set(tid, { cx, cy });
-          minX = Math.min(minX, cx - 80);
+          minX = Math.min(minX, cx - 104);
           minY = Math.min(minY, cy - R_OUTER - 8);
-          maxX = Math.max(maxX, cx + 80);
+          maxX = Math.max(maxX, cx + 104);
           maxY = Math.max(maxY, cy + 72);
         });
       });
@@ -5359,7 +5445,7 @@ function renderDashboardHtml() {
         svgParts.push('<circle cx="0" cy="0" r="' + R + '" fill="' + circleFill + '" stroke="' + innerRingStroke + '" stroke-width="' + (isSelected ? '2.1' : '1.5') + '" />');
         svgParts.push(statusSvgIcon(node.effectiveStatus, iconStroke));
         svgParts.push('<circle cx="17" cy="17" r="4.2" fill="' + stColor + '" stroke="#121214" stroke-width="1.8" />');
-        svgParts.push('<text class="node-title" x="0" y="43" text-anchor="middle">' + escapeHtml(truncateText(node.title, 22)) + '</text>');
+        svgParts.push('<text class="node-title" x="0" y="43" text-anchor="middle">' + escapeHtml(truncateText(node.title, 32)) + '</text>');
         svgParts.push('<text class="node-sub" x="0" y="58" text-anchor="middle">' + escapeHtml(truncateText(subtitle, 24)) + '</text>');
         svgParts.push('</g>');
       }
@@ -5452,11 +5538,13 @@ function renderDashboardHtml() {
           const lim = rt.smart_zone_limit || project.smartZoneLimitTokens || 100000;
           parts.push('<span class="proc-pill-meta">' + formatTokensK(rt.context_tokens) + '/' + formatTokensK(lim) + '</span>');
         }
-        return '<button class="proc-pill" data-focus-ticket="' + escapeHtml(n.id) + '">' +
+        return '<button class="proc-pill" data-focus-ticket="' + escapeHtml(n.id) + '" title="' + escapeHtml(n.id + ' · ' + phase) + '">' +
           '<span class="proc-pill-dot" style="background:' + escapeHtml(n.topicColor || '#a3d5f5') + '"></span>' +
+          '<span class="proc-pill-text">' +
           '<span>' + escapeHtml(n.id) + '</span>' +
-          '<span class="proc-pill-meta">·</span>' +
-          parts.join('<span class="proc-pill-meta">·</span>') +
+          ' <span class="proc-pill-meta">·</span> ' +
+          parts.join(' <span class="proc-pill-meta">·</span> ') +
+          '</span>' +
           '</button>';
       }).join('');
 
@@ -5886,6 +5974,10 @@ function renderDashboardHtml() {
         if (g.x + g.width + 28 > maxX) maxX = g.x + g.width + 28;
         if (g.y + g.height + 16 > maxY) maxY = g.y + g.height + 16;
       }
+      const liveUiPos = pos.get('live-ui');
+      if (liveUiPos && liveUiPos.cx + 104 > maxX) {
+        maxX = liveUiPos.cx + 104;
+      }
       if (!Number.isFinite(minX)) {
         return { pos, groups, bounds: { minX: 0, minY: 0, maxX: 800, maxY: 550 } };
       }
@@ -5988,13 +6080,13 @@ function renderDashboardHtml() {
         let pillY = (p1.cy + p2.cy) / 2;
 
         if (isDetailed && edge.from === 'live-ui' && edge.to === 'prove-it') {
-          const sx = p1.cx - 8;
-          const sy = p1.cy + R_OUTER + 2;
-          const ex = p2.cx + R_OUTER + 4;
+          const sx = p1.cx - 22;
+          const sy = p1.cy + 16;
+          const ex = p2.cx + R_OUTER + 5;
           const ey = p2.cy;
-          pathD = 'M ' + sx + ' ' + sy + ' C ' + sx + ' ' + (ey - 6) + ', ' + (ex + 38) + ' ' + ey + ', ' + ex + ' ' + ey;
-          pillX = (sx + ex) / 2 + 12;
-          pillY = (sy + ey) / 2 + 10;
+          pathD = 'M ' + sx + ' ' + sy + ' C ' + (p1.cx - 74) + ' ' + (p1.cy + 20) + ', ' + (ex + 44) + ' ' + ey + ', ' + ex + ' ' + ey;
+          pillX = (p1.cx + p2.cx) / 2;
+          pillY = p2.cy - 28;
         } else if (isDetailed && edge.isCycle && edge.from === 'prove-it' && edge.to === 'implementer') {
           const sx = p1.cx - R_OUTER - 2;
           const sy = p1.cy;
@@ -6020,12 +6112,12 @@ function renderDashboardHtml() {
           pillX = (sx + ex) / 2 - 24;
           pillY = (sy + ey) / 2 + 34;
         } else if (isDetailed && edge.from === 'live-ui' && (edge.to === 'rev-spec' || edge.to === 'rev-arch')) {
-          const sx = p1.cx + 10;
-          const sy = p1.cy + R_OUTER + 2;
+          const sx = p1.cx + R_OUTER + 5;
+          const sy = p1.cy;
           const ex = p2.cx + R_OUTER + 5;
           const ey = p2.cy;
-          const sweepX = p1.cx + 48;
-          pathD = 'M ' + sx + ' ' + sy + ' C ' + (sweepX + 8) + ' ' + (sy + 54) + ', ' + (sweepX + 8) + ' ' + ey + ', ' + ex + ' ' + ey;
+          const sweepX = p1.cx + R_OUTER + (edge.to === 'rev-arch' ? 62 : 46);
+          pathD = 'M ' + sx + ' ' + sy + ' C ' + sweepX + ' ' + sy + ', ' + sweepX + ' ' + ey + ', ' + ex + ' ' + ey;
           pillX = sweepX;
           pillY = (sy + ey) / 2;
         } else if (isDetailed && (edge.from === 'rev-spec' || edge.from === 'rev-arch') && edge.to === 'merger') {
@@ -6289,12 +6381,39 @@ function renderDashboardHtml() {
 
       const shellEl = document.getElementById('agentGraphShell');
       const viewportEl = document.getElementById('agentGraphViewport');
+      uiState.agentGraphBounds = bounds;
       const fitKey = node.id + ':' + (isDetailed ? 'detailed' : 'abstract');
       if (uiState.agentGraphFittedFor !== fitKey) {
         uiState.agentGraphFittedFor = fitKey;
         fitAgentGraph(bounds, shellEl);
       } else {
         applyAgentGraphTransform();
+      }
+      if (agentGraphResizeObserver) {
+        agentGraphResizeObserver.disconnect();
+        agentGraphResizeObserver = null;
+      }
+      if (typeof ResizeObserver !== 'undefined' && shellEl) {
+        let lastAgW = shellEl.clientWidth;
+        let lastAgH = shellEl.clientHeight;
+        let agRafId = 0;
+        agentGraphResizeObserver = new ResizeObserver(() => {
+          const nextW = shellEl.clientWidth;
+          const nextH = shellEl.clientHeight;
+          if (nextW <= 0 || nextH <= 0 || (nextW === lastAgW && nextH === lastAgH)) {
+            return;
+          }
+          lastAgW = nextW;
+          lastAgH = nextH;
+          if (agRafId) cancelAnimationFrame(agRafId);
+          agRafId = requestAnimationFrame(() => {
+            agRafId = 0;
+            if (uiState.agentGraphBounds && shellEl.isConnected) {
+              fitAgentGraph(uiState.agentGraphBounds, shellEl);
+            }
+          });
+        });
+        agentGraphResizeObserver.observe(shellEl);
       }
 
       if (viewportEl) {
@@ -6960,10 +7079,38 @@ function renderDashboardHtml() {
       });
     }
 
+    let agentGraphResizeObserver = null;
+
+    function setupResizeObservers() {
+      const canvasShell = document.getElementById('canvasShell');
+      if (typeof ResizeObserver === 'undefined' || !canvasShell) return;
+      let lastW = canvasShell.clientWidth;
+      let lastH = canvasShell.clientHeight;
+      let rafId = 0;
+      const observer = new ResizeObserver(() => {
+        const nextW = canvasShell.clientWidth;
+        const nextH = canvasShell.clientHeight;
+        if (nextW <= 0 || nextH <= 0 || (nextW === lastW && nextH === lastH)) {
+          return;
+        }
+        lastW = nextW;
+        lastH = nextH;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          if (uiState.hasFitted && uiState.data) {
+            fitView();
+          }
+        });
+      });
+      observer.observe(canvasShell);
+    }
+
     loadLayoutPrefs();
     applyLayoutPrefs();
     setupCanvasInteractions();
     setupSplitters();
+    setupResizeObservers();
 
     document.getElementById('sourceSelect').addEventListener('change', (e) => {
       uiState.selectedSource = e.currentTarget.value || 'current';
