@@ -53,9 +53,40 @@ write_runtime_state() {
   local context_tokens="${4:-0}"
   local last_message="${5:-}"
   local log_tail="${6:-}"
+  local from_agent="${FROM_AGENT:-}"
+  local to_agent="${TO_AGENT:-}"
+  local duration_sec="${DURATION_SEC:-0}"
+  local verdict="${VERDICT:-}"
+  local limit="${SMART_ZONE_LIMIT:-100000}"
+
+  if [[ -z "$from_agent" ]]; then
+    if [[ "$phase" == "worktree-up" ]]; then
+      from_agent="orchestrator"
+    else
+      from_agent="$phase"
+    fi
+  fi
+
+  if [[ ! "$duration_sec" =~ ^[0-9]+$ ]]; then
+    duration_sec=0
+  fi
 
   if [[ -x "$REPO_ROOT/.agents/scripts/runtime-state.sh" ]]; then
+    FROM_AGENT="$from_agent" \
+    TO_AGENT="$to_agent" \
+    DURATION_SEC="$duration_sec" \
+    VERDICT="$verdict" \
+    SMART_ZONE_LIMIT="$limit" \
     "$REPO_ROOT/.agents/scripts/runtime-state.sh" "$ticket_id" "$phase" "$attempt" "$context_tokens" "$last_message" "$log_tail" && return 0
+  fi
+
+  local smart_zone_status="unknown"
+  if [[ "${context_tokens:-0}" -gt "$limit" ]]; then
+    smart_zone_status="overflow"
+  elif [[ $(( ${context_tokens:-0} * 100 )) -ge $(( limit * 75 )) && "${context_tokens:-0}" -gt 0 ]]; then
+    smart_zone_status="warn"
+  elif [[ "${context_tokens:-0}" -gt 0 ]]; then
+    smart_zone_status="ok"
   fi
 
   local updated_at
@@ -64,29 +95,71 @@ write_runtime_state() {
   mkdir -p "$RUNTIME_DIR"
   local target_file="$RUNTIME_DIR/${ticket_id}.json"
   local tmp_file="$RUNTIME_DIR/.${ticket_id}.json.tmp.$$"
+  local events_file="$RUNTIME_DIR/${ticket_id}.events.jsonl"
 
   if command -v jq >/dev/null 2>&1; then
     jq -n \
       --arg ticket_id "$ticket_id" \
       --arg phase "$phase" \
+      --arg from_agent "$from_agent" \
+      --arg to_agent "$to_agent" \
       --argjson attempt "${attempt:-0}" \
       --argjson max_attempts "${MAX_RETRIES:-3}" \
+      --argjson duration_sec "$duration_sec" \
       --argjson context_tokens "${context_tokens:-0}" \
-      --argjson smart_zone_limit "${SMART_ZONE_LIMIT:-100000}" \
+      --argjson smart_zone_limit "$limit" \
+      --arg smart_zone_status "$smart_zone_status" \
+      --arg verdict "$verdict" \
       --arg updated_at "$updated_at" \
       --arg last_message "$last_message" \
       --arg log_tail "$log_tail" \
       '{
         ticket_id: $ticket_id,
         phase: $phase,
+        from_agent: $from_agent,
+        to_agent: $to_agent,
         attempt: $attempt,
         max_attempts: $max_attempts,
+        duration_sec: $duration_sec,
         context_tokens: $context_tokens,
         smart_zone_limit: $smart_zone_limit,
+        smart_zone_status: $smart_zone_status,
+        verdict: $verdict,
         updated_at: $updated_at,
         last_message: $last_message,
         log_tail: $log_tail
       }' > "$tmp_file" && mv "$tmp_file" "$target_file"
+    jq -c -n \
+      --arg ts "$updated_at" \
+      --arg ticket_id "$ticket_id" \
+      --arg phase "$phase" \
+      --arg from_agent "$from_agent" \
+      --arg to_agent "$to_agent" \
+      --argjson attempt "${attempt:-0}" \
+      --argjson max_attempts "${MAX_RETRIES:-3}" \
+      --argjson duration_sec "$duration_sec" \
+      --argjson context_tokens "${context_tokens:-0}" \
+      --argjson smart_zone_limit "$limit" \
+      --arg smart_zone_status "$smart_zone_status" \
+      --arg verdict "$verdict" \
+      --arg message "$last_message" \
+      --arg log_tail "$log_tail" \
+      '{
+        ts: $ts,
+        ticket_id: $ticket_id,
+        phase: $phase,
+        from_agent: $from_agent,
+        to_agent: $to_agent,
+        attempt: $attempt,
+        max_attempts: $max_attempts,
+        duration_sec: $duration_sec,
+        context_tokens: $context_tokens,
+        smart_zone_limit: $smart_zone_limit,
+        smart_zone_status: $smart_zone_status,
+        verdict: $verdict,
+        message: $message,
+        log_tail: $log_tail
+      }' >> "$events_file"
   else
     local esc_msg esc_tail
     esc_msg="${last_message//\\/\\\\}"
@@ -95,8 +168,10 @@ write_runtime_state() {
     esc_tail="${log_tail//\\/\\\\}"
     esc_tail="${esc_tail//\"/\\\"}"
     esc_tail="${esc_tail//$'\n'/\\n}"
-    printf '{"ticket_id":"%s","phase":"%s","attempt":%s,"max_attempts":%s,"context_tokens":%s,"smart_zone_limit":%s,"updated_at":"%s","last_message":"%s","log_tail":"%s"}\n' \
-      "$ticket_id" "$phase" "${attempt:-0}" "${MAX_RETRIES:-3}" "${context_tokens:-0}" "${SMART_ZONE_LIMIT:-100000}" "$updated_at" "$esc_msg" "$esc_tail" > "$tmp_file" && mv "$tmp_file" "$target_file"
+    printf '{"ticket_id":"%s","phase":"%s","from_agent":"%s","to_agent":"%s","attempt":%s,"max_attempts":%s,"duration_sec":%s,"context_tokens":%s,"smart_zone_limit":%s,"smart_zone_status":"%s","verdict":"%s","updated_at":"%s","last_message":"%s","log_tail":"%s"}\n' \
+      "$ticket_id" "$phase" "$from_agent" "$to_agent" "${attempt:-0}" "${MAX_RETRIES:-3}" "$duration_sec" "${context_tokens:-0}" "$limit" "$smart_zone_status" "$verdict" "$updated_at" "$esc_msg" "$esc_tail" > "$tmp_file" && mv "$tmp_file" "$target_file"
+    printf '{"ts":"%s","ticket_id":"%s","phase":"%s","from_agent":"%s","to_agent":"%s","attempt":%s,"max_attempts":%s,"duration_sec":%s,"context_tokens":%s,"smart_zone_limit":%s,"smart_zone_status":"%s","verdict":"%s","message":"%s","log_tail":"%s"}\n' \
+      "$updated_at" "$ticket_id" "$phase" "$from_agent" "$to_agent" "${attempt:-0}" "${MAX_RETRIES:-3}" "$duration_sec" "${context_tokens:-0}" "$limit" "$smart_zone_status" "$verdict" "$esc_msg" "$esc_tail" >> "$events_file"
   fi
 }
 
@@ -247,7 +322,8 @@ execute_ticket_in_worktree() {
 
   mkdir -p "$RUNTIME_DIR"
   LAST_CONTEXT_TOKENS=0
-  write_runtime_state "$ticket_id" "worktree-up" 0 0 "Creating isolated worktree and sandbox" ""
+  FROM_AGENT="orchestrator" TO_AGENT="worktree-up" DURATION_SEC=0 VERDICT="STARTED" \
+    write_runtime_state "$ticket_id" "worktree-up" 0 0 "Creating isolated worktree and sandbox" ""
 
   if [[ -f "$ticket_file" ]]; then
     sed -i -E 's/^status:\s*.*/status: in-progress/' "$ticket_file" || true
@@ -261,7 +337,8 @@ execute_ticket_in_worktree() {
 
   while [[ $attempt -le $MAX_RETRIES ]]; do
     echo "--> [$ticket_id] Attempt $attempt/$MAX_RETRIES: Implementer ($IMPL_PROVIDER / $IMPL_MODEL)..."
-    write_runtime_state "$ticket_id" "implementer" "$attempt" "$LAST_CONTEXT_TOKENS" "Running Implementer ($IMPL_PROVIDER / $IMPL_MODEL)" ""
+    FROM_AGENT="orchestrator" TO_AGENT="implementer" DURATION_SEC=0 VERDICT="STARTED" \
+      write_runtime_state "$ticket_id" "implementer" "$attempt" "$LAST_CONTEXT_TOKENS" "Running Implementer ($IMPL_PROVIDER / $IMPL_MODEL)" ""
 
     local recent_commits
     recent_commits="$(cd "$wt_dir" && git log -n 5 --oneline 2>/dev/null || true)"
@@ -288,11 +365,15 @@ Instructions:
 4. Commit your changes to the current branch (feat/$ticket_id).
 EOF
 )"
+    local impl_start impl_elapsed
+    impl_start="$(date +%s)"
     run_agent_in_dir "$wt_dir" "$IMPL_PROVIDER" "$IMPL_MODEL" "$impl_prompt" "implementer" "$tokens_file"
+    impl_elapsed=$(( $(date +%s) - impl_start ))
     read_tokens_file "$tokens_file"
 
     echo "--> [$ticket_id] Running Smart Tester Sub-Agent ($TEST_PROVIDER / $TEST_MODEL)..."
-    write_runtime_state "$ticket_id" "tester" "$attempt" "$LAST_CONTEXT_TOKENS" "Running Smart Tester ($TEST_PROVIDER / $TEST_MODEL)" ""
+    FROM_AGENT="implementer" TO_AGENT="tester" DURATION_SEC="$impl_elapsed" VERDICT="HANDOFF" \
+      write_runtime_state "$ticket_id" "tester" "$attempt" "$LAST_CONTEXT_TOKENS" "Implementer handed off to Smart Tester ($TEST_PROVIDER / $TEST_MODEL)" ""
     local test_prompt
     test_prompt="$(cat <<EOF
 You are the Tester Sub-Agent running in a fresh context window.
@@ -302,21 +383,25 @@ Inspect git diff ${BASE_BRANCH}...HEAD, select and run the appropriate verificat
 - TEST_VERDICT: FAILED (followed by a concise 5-10 line root-cause diagnosis).
 EOF
 )"
-    local test_output test_tail
+    local test_start test_elapsed test_output test_tail
+    test_start="$(date +%s)"
     test_output="$(run_agent_in_dir "$wt_dir" "$TEST_PROVIDER" "$TEST_MODEL" "$test_prompt" "tester" "$tokens_file" || true)"
+    test_elapsed=$(( $(date +%s) - test_start ))
     read_tokens_file "$tokens_file"
     test_tail="$(printf '%s' "$test_output" | tail -n 20)"
     echo "$test_output"
 
     if ! echo "$test_output" | grep -q "TEST_VERDICT: PASSED"; then
-      write_runtime_state "$ticket_id" "tester" "$attempt" "$LAST_CONTEXT_TOKENS" "Tester reported failure; retrying" "$test_tail"
+      FROM_AGENT="tester" TO_AGENT="implementer" DURATION_SEC="$test_elapsed" VERDICT="FAILED" \
+        write_runtime_state "$ticket_id" "tester" "$attempt" "$LAST_CONTEXT_TOKENS" "Tester reported failure; retrying" "$test_tail"
       feedback="$test_output"
       attempt=$((attempt + 1))
       continue
     fi
 
     echo "--> [$ticket_id] Running Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)..."
-    write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Running Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)" "$test_tail"
+    FROM_AGENT="tester" TO_AGENT="reviewer" DURATION_SEC="$test_elapsed" VERDICT="PASSED" \
+      write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Tester passed; handing off to Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL)" "$test_tail"
     local rev_prompt
     rev_prompt="$(cat <<EOF
 You are the Independent Code Reviewer running in a fresh context window.
@@ -333,25 +418,30 @@ If everything passes, output the exact token: REVIEW_DECISION: APPROVED
 Otherwise, output REVIEW_DECISION: CHANGES_REQUESTED followed by concise, actionable fixes.
 EOF
 )"
-    local review_output review_tail
+    local rev_start rev_elapsed review_output review_tail
+    rev_start="$(date +%s)"
     review_output="$(run_agent_in_dir "$wt_dir" "$REV_PROVIDER" "$REV_MODEL" "$rev_prompt" "reviewer" "$tokens_file" || true)"
+    rev_elapsed=$(( $(date +%s) - rev_start ))
     read_tokens_file "$tokens_file"
     review_tail="$(printf '%s' "$review_output" | tail -n 20)"
     echo "$review_output"
 
     if echo "$review_output" | grep -q "REVIEW_DECISION: APPROVED"; then
-      write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Reviewer approved changes" "$review_tail"
+      FROM_AGENT="reviewer" TO_AGENT="merger" DURATION_SEC="$rev_elapsed" VERDICT="APPROVED" \
+        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Reviewer approved changes" "$review_tail"
       approved=true
       break
     else
-      write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Reviewer requested changes; retrying" "$review_tail"
+      FROM_AGENT="reviewer" TO_AGENT="implementer" DURATION_SEC="$rev_elapsed" VERDICT="CHANGES_REQUESTED" \
+        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$LAST_CONTEXT_TOKENS" "Reviewer requested changes; retrying" "$review_tail"
       feedback="$review_output"
       attempt=$((attempt + 1))
     fi
   done
 
   if [[ "$approved" != "true" ]]; then
-    write_runtime_state "$ticket_id" "failed" "$MAX_RETRIES" "$LAST_CONTEXT_TOKENS" "Failed to pass Tester/Reviewer after $MAX_RETRIES attempts" "$(printf '%s' "$feedback" | tail -n 20)"
+    FROM_AGENT="orchestrator" TO_AGENT="failed" DURATION_SEC=0 VERDICT="FAILED" \
+      write_runtime_state "$ticket_id" "failed" "$MAX_RETRIES" "$LAST_CONTEXT_TOKENS" "Failed to pass Tester/Reviewer after $MAX_RETRIES attempts" "$(printf '%s' "$feedback" | tail -n 20)"
     rm -f "$tokens_file"
     echo "❌ [$ticket_id] Failed to pass Tester/Reviewer after $MAX_RETRIES attempts. Leaving worktree intact for human inspection." >&2
     return 1
@@ -367,7 +457,8 @@ merge_and_teardown_ticket() {
   local tokens_file="$RUNTIME_DIR/.${ticket_id}.tokens"
 
   read_tokens_file "$tokens_file"
-  write_runtime_state "$ticket_id" "merger" 1 "$LAST_CONTEXT_TOKENS" "Merging $branch_name into $BASE_BRANCH ($MERGE_PROVIDER / $MERGE_MODEL)" ""
+  FROM_AGENT="reviewer" TO_AGENT="merger" DURATION_SEC=0 VERDICT="STARTED" \
+    write_runtime_state "$ticket_id" "merger" 1 "$LAST_CONTEXT_TOKENS" "Merging $branch_name into $BASE_BRANCH ($MERGE_PROVIDER / $MERGE_MODEL)" ""
 
   echo "--> [$ticket_id] Merging '$branch_name' into '$BASE_BRANCH' ($MERGE_PROVIDER / $MERGE_MODEL)..."
   local merge_prompt
@@ -376,7 +467,16 @@ You are the Merger Agent (see .agents/agents/merger.md).
 Merge branch '$branch_name' into '$BASE_BRANCH', resolve any conflicts cleanly while preserving both vertical slices, and run ./.agents/scripts/verify.sh --full to confirm the integrated branch is green.
 EOF
 )"
-  run_agent_in_dir "$REPO_ROOT" "$MERGE_PROVIDER" "$MERGE_MODEL" "$merge_prompt" "merger" "$tokens_file"
+  local merge_start merge_elapsed
+  merge_start="$(date +%s)"
+  if ! run_agent_in_dir "$REPO_ROOT" "$MERGE_PROVIDER" "$MERGE_MODEL" "$merge_prompt" "merger" "$tokens_file"; then
+    merge_elapsed=$(( $(date +%s) - merge_start ))
+    read_tokens_file "$tokens_file"
+    FROM_AGENT="merger" TO_AGENT="failed" DURATION_SEC="$merge_elapsed" VERDICT="FAILED" \
+      write_runtime_state "$ticket_id" "failed" 1 "$LAST_CONTEXT_TOKENS" "Merger failed for $branch_name" ""
+    return 1
+  fi
+  merge_elapsed=$(( $(date +%s) - merge_start ))
   read_tokens_file "$tokens_file"
 
   if [[ -f "$ticket_file" ]]; then
@@ -389,7 +489,8 @@ EOF
   write_evidence_proof "$ticket_id" "$merged_sha" "verify.sh --full passed"
 
   "$REPO_ROOT/.agents/scripts/worktree-down.sh" "$ticket_id" "true"
-  write_runtime_state "$ticket_id" "done" 1 "$LAST_CONTEXT_TOKENS" "Merged into $BASE_BRANCH and sandbox destroyed" ""
+  FROM_AGENT="merger" TO_AGENT="done" DURATION_SEC="$merge_elapsed" VERDICT="MERGED" \
+    write_runtime_state "$ticket_id" "done" 1 "$LAST_CONTEXT_TOKENS" "Merged into $BASE_BRANCH and sandbox destroyed" ""
   rm -f "$tokens_file"
   echo "🎉 [$ticket_id] Merged and sandbox destroyed!"
 }

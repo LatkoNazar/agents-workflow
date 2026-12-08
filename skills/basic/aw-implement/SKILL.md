@@ -21,7 +21,7 @@ The user-facing session owns the brief, task state, and decisions. Delegate impl
 
 On each handoff, pass the ticket and acceptance criteria, worktree path, base and candidate commit IDs, and any prior findings the worker needs. Ask workers to return the commit they acted on, a verdict, evidence paths, and any blocking findings. Keep raw logs and full diffs in the worktree. Tester and Reviewer results apply to the candidate commit they inspected. If the candidate changes, send it through both gates again.
 
-> **Optional Live Telemetry:** During execution, the orchestrator or workers may update `.agents/runtime/<ticket-id>.json` (`ticket_id`, `phase`, `attempt`, `max_attempts`, `context_tokens`, `smart_zone_limit`, `updated_at`, `last_message`, `log_tail`) so `/aw-dashboard` displays live phase transitions and Smart Zone usage.
+> **Optional Live Telemetry:** On each sub-agent handoff in chat runs, call `FROM_AGENT=<role> TO_AGENT=<next> DURATION_SEC=<sec> VERDICT=<verdict> ./.agents/scripts/runtime-state.sh <ticket-id> <phase> <attempt> <context_tokens> "<summary>"` (e.g., `VERDICT=STARTED|HANDOFF|PASSED|FAILED|APPROVED|CHANGES_REQUESTED|MERGED`) to update `.agents/runtime/<ticket-id>.json` and `.events.jsonl` so `/aw-dashboard`'s live `Stream` and `Graph` tabs populate in real time with per-agent Smart Zone status and retry loops.
 
 ### Step 1: Resolve Target Ticket(s)
 - Read `.agents/workflow.json` and check `.agents/tickets/` (or configured Kanban tracker).
