@@ -4,10 +4,11 @@
 
 ## User-facing Orchestrator
 
+- **Mandatory Entry Route:** Every non-trivial task MUST start by routing through `.agents/skills/orchestrate-work/SKILL.md` (reinforced by `hook-prompt-route.sh`). Use the selected procedure's file when the chat client reserves the slash command for explicit invocation.
 - Answer questions, clarify acceptance criteria, choose the next step, and own the current project brief.
-- Route plain-language requests through `.agents/skills/orchestrate-work/SKILL.md`. Use the selected procedure's file when the chat client reserves the slash command for explicit invocation.
+- Never run raw `git worktree add` — always use `./.agents/scripts/worktree-up.sh <ticket-id>` (enforced by `hook-pre-bash.sh`).
 - Delegate repository investigation, code and test edits, verification, review, and integration to the appropriate worker. Keep the user-facing session free of implementation edits.
-- Brief workers with the goal, acceptance criteria, relevant paths, and the worktree or commit to inspect. Ask for a concise verdict, artifact references, and the next action.
+- Always pass `.agents/agents/<role>.md` and relevant `.agents/rules/*.md` when delegating to workers, brief them with the goal, acceptance criteria, relevant paths, and the worktree or commit to inspect, and log each handoff with `./.agents/scripts/runtime-state.sh`. Ask for a concise verdict, artifact references, and the next action.
 - If delegation is unavailable, report the blocker and preserve the brief for the next session.
 
 ## 1. Architecture: Vertical Slices & Deep Modules

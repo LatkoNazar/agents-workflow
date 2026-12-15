@@ -163,13 +163,16 @@ flowchart LR
    - `git clean -f`
    - Випадковий коміт секретів: `git add .env*` (дозволено лише `.env.example`/`.template`)
    - `rm -rf` за межами поточної робочої директорії
+   - Сирий `git worktree add` (якщо існує `./.agents/scripts/worktree-up.sh` — змушує використовувати `worktree-up.sh <ticket-id>`)
 2. **Контроль людини на звичайний пуш (`ask`):**
    - На будь-яку спробу `git push` агент обов'язково запитує підтвердження користувача, тому ви завжди особисто контролюєте, що і коли летить у віддалений репозиторій.
-3. **Ticket-First Gate (`hook-pre-edit.sh`):**
+3. **Маршрутизація на старті ходу (`UserPromptSubmit` / `BeforeAgent` — `hook-prompt-route.sh`):**
+   - Якщо в проєкті є `.agents/workflow.json`, додає коротке нагадування на кожному запиті починати через `orchestrate-work`, дотримуватися Ticket-First Gate, використовувати `worktree-up.sh`, передавати воркерам `.agents/agents/<role>.md` + `.agents/rules/*.md` та логувати хендофи через `runtime-state.sh`.
+4. **Ticket-First Gate (`hook-pre-edit.sh`):**
    - Блокує редагування вихідного коду (`deny`), доки в `.agents/tickets/` немає хоча б одного активного тікета зі `status: in-progress` (при цьому редагування `.agents/*`, документації та конфігів агентів завжди дозволено).
-4. **Stop-гейт («Турнікет на виході»):**
+5. **Stop-гейт («Турнікет на виході»):**
    - Перед завершенням ходу агента хук автоматично запускає `./.agents/scripts/verify.sh --affected`. Якщо агент змінив код і зламав тести або тайпчек, хід блокується з виведенням помилки, спонукаючи агента негайно виправити регресію.
-5. **Єдиний `AGENTS.md` замість роздутих файлів:**
+6. **Єдиний `AGENTS.md` замість роздутих файлів:**
    - Працює у всіх сучасних агентах і тримається **до 100 рядків** для збереження сесії в межах **Smart Zone (<100k токенів)**.
 
 ---
@@ -225,7 +228,8 @@ node ./.agents/scripts/dashboard.mjs
 │   ├── ui-ref.py              # Накладання координатної сітки 0..100% та кропінг кластерів
 │   ├── setup-hooks.sh         # Автоналаштування хуків для Claude, Codex, Gemini, Cursor
 │   ├── update-agents.sh       # Безпечне оновлення скілів, правил, скриптів та хуків
-│   ├── hook-pre-bash.sh       # PreToolUse: блокування деструктивних дій та ask на git push
+│   ├── hook-prompt-route.sh   # UserPromptSubmit/BeforeAgent: нагадування про orchestrate-work та правила
+│   ├── hook-pre-bash.sh       # PreToolUse: блокування деструктивних дій, сирого git worktree add та ask на git push
 │   ├── hook-pre-edit.sh       # PreToolUse: Ticket-First Gate (блокує правки коду без in-progress тікета)
 │   ├── hook-stop-verify.sh    # Stop-гейт: автоперевірка verify.sh --affected перед завершенням
 │   ├── runtime-state.sh       # Атомарний запис телеметрії виконання в .agents/runtime/

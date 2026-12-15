@@ -66,7 +66,7 @@ if [[ -n "$SKILLS_ROOT" ]]; then
   sync_script "$SKILLS_ROOT/aw-antislop/scripts/lint-ui.sh" "$LEGACY_SCRIPTS_DIR/lint-ui.sh" "lint-ui.sh"
   sync_script "$SKILLS_ROOT/aw-implement/scripts/runtime-state.sh" "$LEGACY_SCRIPTS_DIR/runtime-state.sh" "runtime-state.sh"
 
-  for hook_script in setup-hooks.sh hook-pre-bash.sh hook-pre-edit.sh hook-stop-verify.sh; do
+  for hook_script in setup-hooks.sh hook-pre-bash.sh hook-pre-edit.sh hook-prompt-route.sh hook-stop-verify.sh; do
     sync_script "$TEMPLATES_DIR/hooks/$hook_script" "$LEGACY_SCRIPTS_DIR/$hook_script" "$hook_script"
   done
 
