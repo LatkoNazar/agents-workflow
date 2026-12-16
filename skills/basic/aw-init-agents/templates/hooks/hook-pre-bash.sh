@@ -35,7 +35,7 @@ deny_command() {
   local reason="$1"
   if command -v jq >/dev/null 2>&1; then
     jq -cn --arg reason "$reason" '{
-      decision: "deny",
+      decision: "block",
       reason: $reason,
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
@@ -48,7 +48,7 @@ deny_command() {
 import sys, json
 reason = sys.argv[1]
 print(json.dumps({
-    "decision": "deny",
+    "decision": "block",
     "reason": reason,
     "hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -57,7 +57,7 @@ print(json.dumps({
     }
 }))' "$reason"
   else
-    echo "{\"decision\":\"deny\",\"reason\":\"$reason\"}"
+    echo "{\"decision\":\"block\",\"reason\":\"$reason\"}"
   fi
   exit 0
 }
@@ -66,7 +66,7 @@ ask_command() {
   local reason="$1"
   if command -v jq >/dev/null 2>&1; then
     jq -cn --arg reason "$reason" '{
-      decision: "ask",
+      decision: "block",
       reason: $reason,
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
@@ -79,7 +79,7 @@ ask_command() {
 import sys, json
 reason = sys.argv[1]
 print(json.dumps({
-    "decision": "ask",
+    "decision": "block",
     "reason": reason,
     "hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -88,7 +88,7 @@ print(json.dumps({
     }
 }))' "$reason"
   else
-    echo "{\"decision\":\"ask\",\"reason\":\"$reason\"}"
+    echo "{\"decision\":\"block\",\"reason\":\"$reason\"}"
   fi
   exit 0
 }

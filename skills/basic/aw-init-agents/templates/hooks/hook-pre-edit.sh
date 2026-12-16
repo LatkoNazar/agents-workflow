@@ -79,7 +79,7 @@ fi
 REL_PATH="${REL_PATH#./}"
 
 case "$REL_PATH" in
-  .agents/*|.claude/*|.codex/*|.gemini/*|.cursor/*|docs/*|AGENTS.md|CLAUDE.md|GLOSSARY.md|README.md|.gitignore|.mcp.json)
+  .agents/*|.claude/*|.codex/*|.gemini/*|.cursor/*|.devin/*|docs/*|AGENTS.md|CLAUDE.md|GLOSSARY.md|README.md|.gitignore|.mcp.json)
     exit 0
     ;;
 esac
@@ -140,7 +140,7 @@ has_active_ticket_in_dir() {
   local ticket_file
   for ticket_file in "$dir"/*.md; do
     [[ -f "$ticket_file" ]] || continue
-    if grep -qE '^status:[[:space:]]*in-progress([[:space:]]|$)' "$ticket_file" 2>/dev/null; then
+    if grep -qE '^status:[[:space:]]*in[-_]progress([[:space:]]|$)' "$ticket_file" 2>/dev/null; then
       return 0
     fi
   done
@@ -160,7 +160,7 @@ deny_edit() {
   local reason="$1"
   if command -v jq >/dev/null 2>&1; then
     jq -cn --arg reason "$reason" '{
-      decision: "deny",
+      decision: "block",
       reason: $reason,
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
@@ -173,7 +173,7 @@ deny_edit() {
 import sys, json
 reason = sys.argv[1]
 print(json.dumps({
-    "decision": "deny",
+    "decision": "block",
     "reason": reason,
     "hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -182,7 +182,7 @@ print(json.dumps({
     }
 }))' "$reason"
   else
-    echo "{\"decision\":\"deny\",\"reason\":\"$reason\"}"
+    echo "{\"decision\":\"block\",\"reason\":\"$reason\"}"
   fi
   exit 0
 }

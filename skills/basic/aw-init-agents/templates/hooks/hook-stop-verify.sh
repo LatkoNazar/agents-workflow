@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ==============================================================================
-# hook-stop-verify.sh — Stop Hook ("Exit Turnstile")
-# If the agent modified code files during the turn, automatically runs
-# ./.agents/scripts/verify.sh --affected before allowing the agent to finish.
-# ==============================================================================
-
 INPUT_JSON="$(cat || true)"
 
-# Avoid infinite stop-hook loops if stop_hook_active is already true
 if [[ -n "$INPUT_JSON" ]]; then
   STOP_ACTIVE="false"
   if command -v jq >/dev/null 2>&1; then
@@ -22,13 +15,57 @@ if [[ -n "$INPUT_JSON" ]]; then
   fi
 fi
 
-# Only run verify.sh if the working tree has modified or staged code files
 CHANGED="$(git status --porcelain 2>/dev/null | grep -vE '(\.agents/specs/|\.agents/tickets/|GLOSSARY\.md|README\.md)' || true)"
 if [[ -z "$CHANGED" ]]; then
   exit 0
 fi
 
+find_newest_node_bin() {
+  local base_dir="$1"
+  local d=""
+  local candidate=""
+  [[ -d "$base_dir" ]] || return 1
+  candidate="$(
+    for d in "$base_dir"/*/bin; do
+      if [[ -x "$d/node" ]]; then
+        printf '%s\n' "$d"
+      fi
+    done | (sort -V 2>/dev/null || sort) | tail -n 1
+  )"
+  if [[ -n "$candidate" ]]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  return 1
+}
+
+ensure_node_in_path() {
+  if command -v node >/dev/null 2>&1; then
+    return 0
+  fi
+
+  local dir=""
+  local nvm_bin=""
+  local zed_bin=""
+  nvm_bin="$(find_newest_node_bin "$HOME/.nvm/versions/node" || true)"
+  zed_bin="$(find_newest_node_bin "$HOME/.local/share/zed/node" || true)"
+
+  for dir in \
+    "$HOME/.volta/bin" \
+    "$HOME/.fnm/current/bin" \
+    "$nvm_bin" \
+    "$zed_bin" \
+    "/opt/homebrew/bin" \
+    "/usr/local/bin"; do
+    if [[ -n "$dir" && -x "$dir/node" ]]; then
+      export PATH="$dir:$PATH"
+      return 0
+    fi
+  done
+}
+
 if [[ -x "./.agents/scripts/verify.sh" ]]; then
+  ensure_node_in_path
   VERIFY_OUT="$(mktemp)"
   if ! ./.agents/scripts/verify.sh --affected >"$VERIFY_OUT" 2>&1; then
     ERR_TAIL="$(tail -n 40 "$VERIFY_OUT")"

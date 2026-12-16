@@ -24,7 +24,7 @@ Keep your repository's skills, internal rules, agent hooks, safety guards, and r
 1. **Skills:** Pulls the latest `SKILL.md` definitions into your project (or globally if `--global` is passed) via `npx -y skills add https://github.com/LatkoNazar/agents-workflow --all -y`.
 2. **Core Safety & Runner Scripts:** Updates `setup-hooks.sh`, `hook-pre-bash.sh`, `hook-pre-edit.sh`, `hook-stop-verify.sh`, `runtime-state.sh`, `dashboard.mjs`, `ui-ref.py`, `lint-ui.sh`, and `update-agents.sh` in `.agents/scripts/`.
 3. **Internal Rules & New Agent Personas:** Syncs `.agents/rules/*.md` and automatically copies any newly added sub-agents from templates into `.agents/agents/` (never overwriting agents you have customized).
-4. **Agent Hooks Sync:** Re-runs `setup-hooks.sh` to ensure **Claude Code** (`.claude/settings.json`), **Codex CLI** (`.codex/hooks.json`), **Gemini CLI** (`.gemini/settings.json`), and **Cursor** (`.cursor/hooks.json`) have the latest hook rules.
+4. **Agent Hooks Sync:** Re-runs `setup-hooks.sh` to ensure **Claude Code** (`.claude/settings.json`), **Codex CLI** (`.codex/hooks.json`), **Gemini CLI** (`.gemini/settings.json`), **Cursor** (`.cursor/hooks.json`), and **Devin CLI** (`.devin/hooks.v1.json`) have the latest hook rules.
 5. **Never Overwrites Project Config:** Leaves your `.agents/workflow.json`, database configurations, and custom verification rules in `verify.sh` intact.
 
 ---
