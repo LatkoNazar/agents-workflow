@@ -132,7 +132,7 @@ def select(args, state):
     return targets
 
 
-def merged_hooks(client, payload):
+def merged_hooks(client, payload, tracked, conflicts):
     name = HOOKS[client]
     settings = document(name)
     original = encode(settings)
@@ -140,17 +140,48 @@ def merged_hooks(client, payload):
     events = settings if client == "devin" else settings.setdefault("hooks", {})
     for event, entries in model.get("hooks", model).items():
         groups = events.setdefault(event, [])
-        commands = {item.get("command") for group in groups for item in group.get("hooks", [])}
         for entry in entries:
-            if entry["hooks"][0]["command"] not in commands:
+            command = entry["hooks"][0]["command"]
+            key = f"{client}/{event}/{command}"
+            matches = [group for group in groups if any(
+                item.get("command") == command for item in group.get("hooks", []))]
+            legacy = dict(entry, matcher=entry.get("matcher", "").removesuffix("|apply_patch"))
+            if not matches:
                 groups.append(entry)
+            elif len(matches) == 1 and matches[0] == entry:
+                pass
+            elif len(matches) == 1 and (
+                    tracked.get(key) == digest(encode(matches[0])) or
+                    (command.endswith("hook-pre-edit.sh") and matches[0] == legacy)):
+                groups[groups.index(matches[0])] = entry
+            else:
+                conflicts.append(f"{name} (custom hook {command})")
+                continue
+            tracked[key] = digest(encode(entry))
     return read(name) if original == encode(settings) else encode(settings)
+
+
+def local_branch(name):
+    return bool(name) and subprocess.run(
+        ["git", "show-ref", "--verify", "--quiet", "refs/heads/" + name]).returncode == 0
+
+
+def default_branch():
+    origin = subprocess.run(["git", "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+                            capture_output=True, text=True).stdout.strip().removeprefix("origin/")
+    for name in (origin, "main", "master"):
+        if local_branch(name):
+            return name
+    return subprocess.check_output(["git", "branch", "--show-current"], text=True).strip() or "main"
 
 
 def doctor(targets, state):
     errors = []
     print("Revision:", state.get("revision", "unknown"))
     config = document(WORKFLOW)
+    branch = config.get("project", {}).get("defaultBranch", "main")
+    if not local_branch(branch):
+        errors.append("Missing local default branch " + branch)
     roles = config.get("orchestration", {}).get("roles", {})
     if not roles:
         errors.append("Missing workflow roles")
@@ -176,7 +207,7 @@ def doctor(targets, state):
         if not os.access(path(".agents/scripts/" + script), os.X_OK):
             errors.append("Missing or non-executable " + script)
     for client in targets:
-        if merged_hooks(client, document(".agents/scripts/hooks.json")) != read(HOOKS[client]):
+        if merged_hooks(client, document(".agents/scripts/hooks.json"), dict(state.get("hooks", {})), errors) != read(HOOKS[client]):
             errors.append("Incomplete hooks for " + client)
     for error in errors:
         print("Issue:", error)
@@ -186,10 +217,11 @@ def doctor(targets, state):
 
 def defaults(template, provider):
     config = json.loads(re.sub(r"\{\{\w+\}\}", "", template.read_text()))
-    config["project"].update(name=Path.cwd().name, stack=["unknown"])
+    config["project"].update(name=Path.cwd().name, stack=["unknown"], defaultBranch=default_branch())
     clone = config["sandbox"]["cloneState"]
     clone["postgres"]["enabled"] = False
     clone["dockerVolumes"] = []
+    clone["copyPaths"] = []
     if provider != "claude":
         model = {"codex": "gpt-5", "gemini": "auto"}.get(provider, "default")
         for role in config["orchestration"]["roles"].values():
@@ -285,9 +317,11 @@ def install(args, targets, state, source):
             plan(name, data, managed=True)
         revision = digest(encode({key: digest(data) for key, data in items.items() if key not in protected}))
         print("Source revision:", revision)
-        plan(MANIFEST, encode(dict(targets=targets, revision=revision, files=hashes)))
+    tracked = dict(state.get("hooks", {}))
     for client in targets:
-        plan(HOOKS[client], merged_hooks(client, payload))
+        plan(HOOKS[client], merged_hooks(client, payload, tracked, report["Skipped"]))
+    if not args.hooks:
+        plan(MANIFEST, encode(dict(targets=targets, revision=revision, files=hashes, hooks=tracked)))
     if args.dry_run:
         print("Preview only")
     elif changes:

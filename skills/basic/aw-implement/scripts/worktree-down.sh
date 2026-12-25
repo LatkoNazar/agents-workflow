@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ==============================================================================
-# worktree-down.sh — Destroy isolated Docker Sandbox + remove Git Worktree
-# ==============================================================================
 
 TICKET_ID="${1:-}"
 DELETE_BRANCH="${2:-true}"
 
-if [[ -z "$TICKET_ID" ]]; then
+if [[ ! "$TICKET_ID" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
   echo "Usage: $0 <ticket-id> [delete-branch:true|false]" >&2
   exit 1
 fi
@@ -18,25 +15,10 @@ SAFE_ID="$(echo "$TICKET_ID" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+
 WT_DIR="$REPO_ROOT/.worktrees/wt-$TICKET_ID"
 BRANCH_NAME="feat/$TICKET_ID"
 SANDBOX_PROJECT="wt_${SAFE_ID}"
-
-# Load worktree metadata if present
-if [[ -f "$WT_DIR/.env.worktree" ]]; then
-  # shellcheck disable=SC1090
-  source "$WT_DIR/.env.worktree"
-fi
-
-PG_CONTAINER="${PG_CONTAINER:-$(docker ps --format '{{.Names}}' | grep -iE 'postgres|pg|db' | head -n1 || true)}"
-PG_USER="${PG_USER:-postgres}"
-PG_SOURCE_DB="${PG_SOURCE_DB:-app_dev}"
-PG_TARGET_DB="${PG_TARGET_DB:-${PG_SOURCE_DB}_${SANDBOX_PROJECT}}"
-
-MONGO_CONTAINER="${MONGO_CONTAINER:-$(docker ps --format '{{.Names}}' | grep -iE 'mongo' | head -n1 || true)}"
-MONGO_SOURCE_DB="${MONGO_SOURCE_DB:-app_dev}"
-MONGO_TARGET_DB="${MONGO_TARGET_DB:-${MONGO_SOURCE_DB}_${SANDBOX_PROJECT}}"
+source "$REPO_ROOT/.agents/scripts/sandbox-config.sh"
 
 echo "==> [1/4] Purging cloned databases & sandbox containers for '$SANDBOX_PROJECT'..."
 
-# 1. Drop cloned PostgreSQL database
 if [[ -n "$PG_CONTAINER" ]]; then
   echo "    [Postgres] Dropping database '$PG_TARGET_DB'..."
   docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d postgres \
@@ -45,27 +27,23 @@ if [[ -n "$PG_CONTAINER" ]]; then
     -c "DROP DATABASE IF EXISTS \"$PG_TARGET_DB\";" >/dev/null 2>&1 || true
 fi
 
-# 2. Drop cloned MongoDB database
 if [[ -n "$MONGO_CONTAINER" ]]; then
   echo "    [MongoDB] Dropping database '$MONGO_TARGET_DB'..."
   docker exec "$MONGO_CONTAINER" mongosh "$MONGO_TARGET_DB" --quiet --eval "db.dropDatabase()" >/dev/null 2>&1 || \
   docker exec "$MONGO_CONTAINER" mongo "$MONGO_TARGET_DB" --quiet --eval "db.dropDatabase()" >/dev/null 2>&1 || true
 fi
 
-# 3. Stop & remove sandbox Redis container, compose stack, and cloned Docker volumes
-if docker ps -a --format '{{.Names}}' | grep -q "^${SANDBOX_PROJECT}_redis$"; then
+if [[ -n "$REDIS_CONTAINER" ]] && docker ps -a --format '{{.Names}}' | grep -q "^${SANDBOX_PROJECT}_redis$"; then
   echo "    [Redis] Removing container '${SANDBOX_PROJECT}_redis'..."
   docker rm -f "${SANDBOX_PROJECT}_redis" >/dev/null 2>&1 || true
 fi
 
-docker compose -p "$SANDBOX_PROJECT" down -v --remove-orphans >/dev/null 2>&1 || true
-
-for VOL in $(docker volume ls -q | grep "^${SANDBOX_PROJECT}_" || true); do
+for SRC_VOL in $CLONE_DOCKER_VOLUMES; do
+  VOL="${SANDBOX_PROJECT}_${SRC_VOL}"
   echo "    [Volume] Removing cloned volume '$VOL'..."
   docker volume rm -f "$VOL" >/dev/null 2>&1 || true
 done
 
-# 4. Remove Git worktree and release slot
 echo "==> [2/4] Removing Git worktree '$WT_DIR'..."
 if [[ -d "$WT_DIR" ]]; then
   git worktree remove --force "$WT_DIR"
