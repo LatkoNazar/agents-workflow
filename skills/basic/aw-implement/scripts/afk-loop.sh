@@ -47,6 +47,21 @@ else
   MERGE_MODEL="claude-sonnet-4-6"
 fi
 
+BREAKER_ROLES=(input-breaker flow-breaker)
+BREAKER_KEYS=(inputBreaker flowBreaker)
+BREAKER_LABELS=(INPUT FLOW)
+BREAKER_ENABLED=(true true)
+BREAKER_PROVIDERS=("$TEST_PROVIDER" "$TEST_PROVIDER")
+BREAKER_MODELS=("$TEST_MODEL" "$TEST_MODEL")
+if [[ -f "$WORKFLOW_JSON" ]] && command -v jq >/dev/null 2>&1; then
+  for i in "${!BREAKER_KEYS[@]}"; do
+    role_config="$(jq -c --arg key "${BREAKER_KEYS[i]}" '.orchestration.roles[$key] // {}' "$WORKFLOW_JSON")"
+    BREAKER_ENABLED[i]="$(jq -r '.enabled != false' <<< "$role_config")"
+    BREAKER_PROVIDERS[i]="$(jq -r --arg fallback "$TEST_PROVIDER" '.provider // $fallback' <<< "$role_config")"
+    BREAKER_MODELS[i]="$(jq -r --arg fallback "$TEST_MODEL" '.model // $fallback' <<< "$role_config")"
+  done
+fi
+
 MODE="${MODE:-$DEFAULT_MODE}"
 if [[ -n "$TARGET_TICKET" && "$TARGET_TICKET" != "--all" ]]; then
   MODE="single-ticket"
@@ -235,12 +250,12 @@ run_agent_in_dir() {
   local tokens_file="${6:-}"
 
   (
-    cd "$workdir"
+    cd "$workdir" || return 1
     case "$provider" in
       claude)
         if command -v jq >/dev/null 2>&1; then
           local json_out
-          json_out="$(claude -p "$prompt" --model "$model" --output-format json --dangerously-skip-permissions 2>/dev/null || true)"
+          json_out="$(claude -p "$prompt" --model "$model" --output-format json --dangerously-skip-permissions 2>/dev/null)" || [[ "$role_label" != *-breaker ]] || return 1
           if [[ -n "$json_out" ]] && echo "$json_out" | jq -e . >/dev/null 2>&1; then
             local result_text input_tok cache_read cache_create total_ctx used_k limit_k
             result_text="$(echo "$json_out" | jq -r '.result // empty')"
@@ -268,7 +283,7 @@ run_agent_in_dir() {
         local codex_args=(exec --model "$model" --dangerously-bypass-approvals-and-sandbox)
         if command -v jq >/dev/null 2>&1; then
           local jsonl_out parsed_out total_ctx used_k limit_k
-          jsonl_out="$(codex "${codex_args[@]}" --json "$prompt" 2>/dev/null || true)"
+          jsonl_out="$(codex "${codex_args[@]}" --json "$prompt" 2>/dev/null)" || [[ "$role_label" != *-breaker ]] || return 1
           if [[ -n "$jsonl_out" ]]; then
             parsed_out="$(printf '%s\n' "$jsonl_out" | jq -R -s '
               split("\n")
@@ -338,7 +353,7 @@ run_agent_in_dir() {
         $provider "$prompt"
         ;;
     esac
-  )
+  ) || return $?
   read_tokens_file "$tokens_file"
 }
 
@@ -425,7 +440,7 @@ Ticket ID: $ticket_id
 Ticket Spec:
 $(cat "$ticket_file" 2>/dev/null || echo "See tracker for $ticket_id")
 
-${feedback:+Feedback from previous Tester/Reviewer run to fix:
+${feedback:+Feedback from previous evaluators:
 $feedback}
 
 Instructions:
@@ -526,7 +541,7 @@ EOF
     local eval_tmp_dir="$RUNTIME_DIR/.${ticket_id}.eval.$$"
     mkdir -p "$eval_tmp_dir"
 
-    echo "--> [$ticket_id] Launching parallel read-only evaluators (tester + reviewer$( [[ "$run_ui_polisher" == "true" ]] && echo " + ui-polisher" ))..."
+    echo "--> [$ticket_id] Launching parallel read-only evaluators..."
     FROM_AGENT="verify-gate" TO_AGENT="tester" DURATION_SEC="$gate_elapsed" VERDICT="PASSED" \
       write_runtime_state "$ticket_id" "tester" "$attempt" 0 "Deterministic verify.sh --affected passed; launching Smart Tester ($TEST_PROVIDER / $TEST_MODEL) in parallel" "$gate_tail"
     FROM_AGENT="verify-gate" TO_AGENT="reviewer" DURATION_SEC=0 VERDICT="PASSED" \
@@ -563,6 +578,28 @@ EOF
       pid_polisher="$!"
     fi
 
+    local i role label prompt
+    local -a breaker_pids=()
+    for i in "${!BREAKER_ROLES[@]}"; do
+      role="${BREAKER_ROLES[i]}"
+      label="${BREAKER_LABELS[i]}"
+      [[ "${BREAKER_ENABLED[i]}" == true && -f "$REPO_ROOT/.agents/agents/$role.md" ]] || continue
+      prompt="You are the read-only $role evaluator for ticket $ticket_id.
+Inspect git diff ${BASE_BRANCH}...HEAD. Follow .agents/agents/$role.md:
+$(cat "$REPO_ROOT/.agents/agents/$role.md")
+Return exactly one standalone verdict line: ${label}_VERDICT: PASSED or ${label}_VERDICT: FAILED. Put evidence on separate lines."
+      FROM_AGENT="verify-gate" TO_AGENT="$role" DURATION_SEC=0 VERDICT="PASSED" \
+        write_runtime_state "$ticket_id" "$role" "$attempt" 0 "Launching $role in parallel" "$gate_tail"
+      (
+        local start status=0
+        start="$(date +%s)"
+        run_agent_in_dir "$wt_dir" "${BREAKER_PROVIDERS[i]}" "${BREAKER_MODELS[i]}" "$prompt" "$role" "$eval_tmp_dir/$role.tokens" > "$eval_tmp_dir/$role.out" || status=$?
+        printf '%s\n' "$(( $(date +%s) - start ))" > "$eval_tmp_dir/$role.dur"
+        exit "$status"
+      ) &
+      breaker_pids[i]=$!
+    done
+
     wait "$pid_tester" || true
     wait "$pid_reviewer" || true
     if [[ -n "$pid_polisher" ]]; then
@@ -591,6 +628,33 @@ EOF
       polish_tail="$(printf '%s' "$polish_output" | tail -n 20)"
       printf '%s\n' "$polish_output"
     fi
+
+    local breaker_output breaker_elapsed breaker_tokens breaker_status breaker_feedback="" breaker_peak=0
+    for i in "${!breaker_pids[@]}"; do
+      role="${BREAKER_ROLES[i]}"
+      label="${BREAKER_LABELS[i]}"
+      breaker_status=0
+      wait "${breaker_pids[i]}" || breaker_status=$?
+      breaker_output="$(cat "$eval_tmp_dir/$role.out" 2>/dev/null || true)"
+      breaker_elapsed="$(cat "$eval_tmp_dir/$role.dur" 2>/dev/null || echo 0)"
+      breaker_tokens="$(cat "$eval_tmp_dir/$role.tokens" 2>/dev/null || echo 0)"
+      if (( breaker_tokens > breaker_peak )); then
+        breaker_peak="$breaker_tokens"
+      fi
+      printf '%s\n' "$breaker_output"
+      if [[ "$breaker_status" == 0 && "$(grep -F "${label}_VERDICT:" <<< "$breaker_output")" == "${label}_VERDICT: PASSED" ]]; then
+        FROM_AGENT="$role" TO_AGENT="merger" DURATION_SEC="$breaker_elapsed" VERDICT="PASSED" \
+          write_runtime_state "$ticket_id" "$role" "$attempt" "$breaker_tokens" "$role passed" "$(tail -n 20 <<< "$breaker_output")"
+      else
+        FROM_AGENT="$role" TO_AGENT="implementer" DURATION_SEC="$breaker_elapsed" VERDICT="FAILED" \
+          write_runtime_state "$ticket_id" "$role" "$attempt" "$breaker_tokens" "$role failed or missing valid verdict (exit $breaker_status)" "$(tail -n 20 <<< "$breaker_output")"
+        breaker_feedback+="=== $label BREAKER FEEDBACK ===
+$role failed or missing valid verdict (exit $breaker_status)
+$breaker_output
+
+"
+      fi
+    done
 
     rm -rf "$eval_tmp_dir"
 
@@ -626,6 +690,9 @@ EOF
     fi
 
     LAST_CONTEXT_TOKENS="$test_tokens"
+    if (( breaker_peak > LAST_CONTEXT_TOKENS )); then
+      LAST_CONTEXT_TOKENS="$breaker_peak"
+    fi
     if [[ "${rev_tokens:-0}" -gt "${LAST_CONTEXT_TOKENS:-0}" ]]; then
       LAST_CONTEXT_TOKENS="$rev_tokens"
     fi
@@ -634,12 +701,12 @@ EOF
     fi
     printf '%s\n' "$LAST_CONTEXT_TOKENS" > "$tokens_file"
 
-    if [[ "$tester_passed" == "true" && "$polisher_passed" == "true" && "$reviewer_passed" == "true" ]]; then
+    if [[ -z "$breaker_feedback" && "$tester_passed" == "true" && "$polisher_passed" == "true" && "$reviewer_passed" == "true" ]]; then
       approved=true
       break
     fi
 
-    feedback=""
+    feedback="$breaker_feedback"
     if [[ "$tester_passed" != "true" ]]; then
       feedback+="=== TESTER FEEDBACK ===
 $test_output
@@ -663,9 +730,9 @@ $review_output
 
   if [[ "$approved" != "true" ]]; then
     FROM_AGENT="orchestrator" TO_AGENT="failed" DURATION_SEC=0 VERDICT="FAILED" \
-      write_runtime_state "$ticket_id" "failed" "$MAX_RETRIES" "$LAST_CONTEXT_TOKENS" "Failed to pass Tester/Reviewer after $MAX_RETRIES attempts" "$(printf '%s' "$feedback" | tail -n 20)"
+      write_runtime_state "$ticket_id" "failed" "$MAX_RETRIES" "$LAST_CONTEXT_TOKENS" "Failed to pass evaluators after $MAX_RETRIES attempts" "$(printf '%s' "$feedback" | tail -n 20)"
     rm -f "$tokens_file"
-    echo "❌ [$ticket_id] Failed to pass Tester/Reviewer after $MAX_RETRIES attempts. Leaving worktree intact for human inspection." >&2
+    echo "❌ [$ticket_id] Failed to pass evaluators after $MAX_RETRIES attempts. Leaving worktree intact for human inspection." >&2
     return 1
   fi
 
