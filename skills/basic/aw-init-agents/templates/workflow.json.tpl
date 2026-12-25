@@ -101,6 +101,7 @@
       "parallel-dag-with-review"
     ],
     "maxParallelWorktrees": 3,
+    "maxParallelEvaluators": 2,
     "maxReviewIterations": 3,
     "smartZoneLimitTokens": 100000,
     "mergeStrategy": "auto-merge",
@@ -134,6 +135,22 @@
       "flowBreaker": {
         "enabled": true,
         "agentFile": ".agents/agents/flow-breaker.md"
+      },
+      "concurrencyBreaker": {
+        "enabled": true,
+        "agentFile": ".agents/agents/concurrency-breaker.md"
+      },
+      "recoveryBreaker": {
+        "enabled": true,
+        "agentFile": ".agents/agents/recovery-breaker.md"
+      },
+      "migrationBreaker": {
+        "enabled": true,
+        "agentFile": ".agents/agents/migration-breaker.md"
+      },
+      "environmentBreaker": {
+        "enabled": true,
+        "agentFile": ".agents/agents/environment-breaker.md"
       },
       "uiPolisher": {
         "enabled": true,

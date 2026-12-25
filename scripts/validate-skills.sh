@@ -89,4 +89,7 @@ fi
 
 echo ""
 bash "$ROOT_DIR/scripts/validate-breakers.sh" "$NODE_BIN"
+bash "$ROOT_DIR/scripts/validate-selector.sh"
+bash "$ROOT_DIR/scripts/validate-installation.sh"
+bash "$ROOT_DIR/scripts/validate-afk.sh"
 echo "All $SKILL_COUNT skills, $RULE_COUNT rules, $SH_COUNT .sh, $PY_COUNT .py, and $MJS_COUNT .mjs scripts validated successfully!"

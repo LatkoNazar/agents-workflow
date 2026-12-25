@@ -119,6 +119,7 @@
           "enum": ["single-ticket", "sequential-with-review", "parallel-dag-with-review"]
         },
         "maxParallelWorktrees": { "type": "integer", "default": 3 },
+        "maxParallelEvaluators": { "type": "integer", "minimum": 1, "default": 2 },
         "maxReviewIterations": { "type": "integer", "default": 3 },
         "mergeStrategy": { "type": "string", "enum": ["auto-merge", "pr"] },
         "verifyCommand": { "type": "string" },
@@ -127,7 +128,11 @@
           "type": "object",
           "properties": {
             "inputBreaker": { "$ref": "#/definitions/role" },
-            "flowBreaker": { "$ref": "#/definitions/role" }
+            "flowBreaker": { "$ref": "#/definitions/role" },
+            "concurrencyBreaker": { "$ref": "#/definitions/role" },
+            "recoveryBreaker": { "$ref": "#/definitions/role" },
+            "migrationBreaker": { "$ref": "#/definitions/role" },
+            "environmentBreaker": { "$ref": "#/definitions/role" }
           },
           "additionalProperties": {
             "allOf": [

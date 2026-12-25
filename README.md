@@ -5,23 +5,16 @@
 
 ---
 
-## ⚡ Швидкий старт: Встановлення за 10 секунд
+## Встановлення в проєкті
 
-### Варіант А: Встановити глобально (доступно у всіх твоїх проектах) — *Рекомендовано*
+З кореня цільового Git-репозиторію отримай свіжу копію системи та вибери клієнтів. Цим способом можна також перейти зі старої версії без збереженого списку клієнтів. Потрібні Bash, Git і Python 3.9+.
+
 ```bash
-npx skills add https://github.com/LatkoNazar/agents-workflow -g
+git clone --depth 1 https://github.com/LatkoNazar/agents-workflow.git ../agents-workflow
+bash ../agents-workflow/skills/basic/aw-update-agents/scripts/update-agents.sh --source ../agents-workflow --only codex,gemini
 ```
 
-### Варіант Б: Встановити тільки в поточний проект
-```bash
-# Встановити всі скіли з репозиторію:
-npx skills add https://github.com/LatkoNazar/agents-workflow
-
-# Або встановити тільки базовий інсталятор:
-npx skills add https://github.com/LatkoNazar/agents-workflow --skill aw-init-agents
-```
-
----
+Для одного клієнта вкажи `--only gemini` або `--only codex` (також `gpt`). Доступні також `claude`, `cursor`, `devin` і `--all`. Файл `.agents/installation.json` зберігає вибір, версію джерела та контрольні суми файлів. Після встановлення в новому проєкті запусти `/aw-init-agents`, щоб налаштувати перевірки й робоче середовище під свій стек.
 
 ## 🚀 Як цим користуватися (Покроковий гайд)
 
@@ -33,7 +26,7 @@ npx skills add https://github.com/LatkoNazar/agents-workflow --skill aw-init-age
 **Що зробить агент:**
 1. Тихо просканує твій стек (бекенд, фронтенд, базу даних, docker-compose).
 2. Задасть 4 короткі питання по `aw-grill-me` (з уже готовими рекомендованими відповідями `➡️ Recommended`).
-3. Згенерує структуру `.agents/` зі скриптами автоматичного клонування dev-БД у Git worktree, внутрішніми правилами `.agents/rules/`, субагентами та захисними хуками для всіх AI-інструментів.
+3. Згенерує структуру `.agents/` зі скриптами автоматичного клонування dev-БД у Git worktree, внутрішніми правилами `.agents/rules/`, субагентами та захисними хуками для вибраних клієнтів.
 
 ---
 
@@ -86,17 +79,17 @@ flowchart LR
 
 ### 🔄 Як оновлювати систему в проектах
 
-Коли в репозиторії `agents-workflow` виходять оновлення (нові скіли, правила, покращені хуки чи субагенти):
+У чаті запусти `/aw-update-agents` або використай скрипт з кореня проєкту.
 
-* **Прямо в чаті агента:**
-  ```text
-  /aw-update-agents
-  ```
-* **Або в терміналі:**
-  ```bash
-  ./.agents/scripts/update-agents.sh
-  ```
-*Скрипт безпечно оновить скіли, внутрішні правила `.agents/rules/`, скрипти (включно з `dashboard.mjs`, `hook-pre-edit.sh`, `runtime-state.sh`), додасть нових субагентів та оновить захисні хуки, **ніколи не затираючи** твій `.agents/workflow.json` чи специфікації проекту.*
+| Команда | Результат |
+| --- | --- |
+| `./.agents/scripts/update-agents.sh --dry-run` | План оновлення без запису змін |
+| `./.agents/scripts/update-agents.sh` | Оновлення для збережених клієнтів і звіт про зміни файлів |
+| `./.agents/scripts/update-agents.sh --source ../agents-workflow` | Оновлення з локальної копії замість віддаленої гілки main |
+| `./.agents/scripts/update-agents.sh --doctor` | Перевірка встановлення й доступності інструментів |
+| `./.agents/scripts/update-agents.sh --rollback` | Відкат останнього оновлення з локальної резервної копії Git |
+
+Переглянь у звіті додані та оновлені файли. Якщо файл змінено вручну, порівняй його з шаблоном і перенеси потрібні зміни. Для старих проєктів спершу виконай команду встановлення зі свіжої копії з параметром `--dry-run`. Перевір вибір клієнтів і повтори команду без цього параметра.
 
 ---
 
@@ -113,7 +106,8 @@ flowchart LR
 | **`/aw-to-tickets [spec.md]`**| `Decompose PRD into Vertical-Slice (Tracer Bullet) tickets with blocked_by DAG dependencies` | Нарізка наскрізних вертикальних тікетів (`DB -> Facade -> UI -> Test`). |
 | **`/aw-implement <ticket-id>\|--all`**| `Implement ticket(s) in isolated Git worktree with Docker dev sandbox, TDD & code review` | Повний цикл реалізації в ізольованому worktree + сандбоксі. |
 | **`/aw-dashboard [--port 4321]`** | `Launch read-only live web UI to visualize ticket DAG, complexity metrics, active worktrees & Smart Zone telemetry` | Локальний read-only веб-дашборд графа тікетів, критичного шляху, перемикача гілок/worktree та телеметрії виконання. |
-| **`/aw-update-agents [--global]`** | `Update installed skills, agent hooks, rules, and scripts to the latest version from git` | Безпечне оновлення скілів, правил, скриптів, нових субагентів та хуків. |
+| **`/aw-update-agents [--dry-run]`** | `Update installed skills, agent hooks, rules, and scripts to the latest version from git` | Безпечне оновлення скілів, правил, скриптів, нових субагентів та хуків. |
+| **`/aw-doctor`** | Check project installation | Діагностика файлів, конфігурації та клієнтів. |
 | **`/aw-antislop`** | `Anti-Slop Delivery Gate: blocks AI visual cliches, dead buttons, buzzwords & messy code` | Фільтр проти ШІ-шаблонів, пустих кнопок та сміттєвого коду. |
 | **`/aw-ui-from-reference <reference.png>`** | `Build UI 1:1 from screenshot using 0..100% coordinate grid & parallel cluster sub-agents` | Перенесення UI піксель-в-піксель за сіткою `0..100%` та кластерами. |
 | **`/aw-design-an-interface <module-name>`** | `Design It Twice: explore competing Deep Module facade interfaces before implementation` | Створення двох конкуруючих архітектур фасаду перед кодингом. |
@@ -153,15 +147,22 @@ flowchart LR
 9. **`input-breaker.md`** перевіряє порожні поля, незвичні символи та граничні значення. Наприклад, чи зберігається останній символ після повторного відкриття форми.
 10. **`flow-breaker.md`** повторює й перериває дії. Наприклад, чи не створює подвійне натискання «Зберегти» два записи.
 
-Обидва агенти запускаються паралельно з `tester` у чаті та через `afk-loop.sh`. Кожен працює з власними тестовими даними до 5 хвилин або 10 сценаріїв. Збій блокує злиття. Агент повертає кроки відтворення, очікуваний і фактичний результати та шлях до доказів. Якщо середовище недоступне, агент окремо вказує причину.
+11. **`concurrency-breaker.md`** перевіряє паралельні записи й конфлікти версій, коли змінилися транзакції чи механізми синхронізації.
+12. **`recovery-breaker.md`** симулює тимчасову недоступність залежності після змін клієнтів API, тайм-аутів або повторних спроб.
+13. **`migration-breaker.md`** після змін міграцій перевіряє, чи можна прочитати старі дані після оновлення тестової бази.
+14. **`environment-breaker.md`** перевіряє запуск зі зміненими параметрами середовища після правок конфігурації.
 
-Щоб додати агентів до наявного проєкту, запусти `/aw-update-agents` з оновленої версії. За замовчуванням обидва успадковують провайдера й модель `tester`. Щоб вимкнути окрему перевірку, установи `orchestration.roles.inputBreaker.enabled` або `orchestration.roles.flowBreaker.enabled` у `false` у файлі `.agents/workflow.json`.
+Перші два брейкери працюють на кожній перевірці. Для решти чотирьох `.agents/scripts/select-breakers.sh <base-sha> <candidate-sha>` шукає ознаки у шляхах і змінених рядках. Це евристика. Перевір список вручну, якщо проєкт має нестандартну структуру. Одночасно на один тикет працює щонайбільше `orchestration.maxParallelEvaluators` оцінювачів (типово 2).
+
+Кожен брейкер працює з власними тестовими даними до 5 хвилин або 10 сценаріїв. Збій блокує злиття. Агент повертає кроки відтворення, очікуваний і фактичний результати та шлях до доказів. Якщо середовище недоступне, агент окремо вказує причину.
+
+Щоб додати агентів до наявного проєкту, запусти `/aw-update-agents` з оновленої версії. За замовчуванням брейкери успадковують провайдера й модель `tester`. Щоб вимкнути окрему перевірку, установи `orchestration.roles.inputBreaker.enabled` або `orchestration.roles.flowBreaker.enabled` у `false` у файлі `.agents/workflow.json`.
 
 ---
 
 ## 🛡️ Крос-агентні запобіжники та хуки
 
-Система автоматично налаштовує нативні запобіжники для **Claude Code** (`.claude/settings.json`), **OpenAI Codex CLI** (`.codex/hooks.json`), **Gemini CLI / Antigravity** (`.gemini/settings.json`) та **Cursor** (`.cursor/hooks.json`) через скрипт `setup-hooks.sh`:
+Система налаштовує нативні запобіжники для вибраних клієнтів серед **Claude Code** (`.claude/settings.json`), **OpenAI Codex CLI** (`.codex/hooks.json`), **Gemini CLI / Antigravity** (`.gemini/settings.json`) та **Cursor** (`.cursor/hooks.json`) і **Devin** (`.devin/hooks.v1.json`) через скрипт `setup-hooks.sh`:
 
 1. **Жорстке блокування (`deny`):**
    - `git push --force` / `-f` / `--force-with-lease`
@@ -198,6 +199,8 @@ node ./.agents/scripts/dashboard.mjs
 ```
 Ранер послідовно або паралельним графом підніматиме worktree, клонуватиме Docker dev-стан, ганятиме тести й рев'ю, зливатиме гілки, записуватиме живу телеметрію в `.agents/runtime/<ticket-id>.json` та локальні докази виконання в `.agents/evidence/<ticket-id>/proof.json` для `/aw-dashboard`.
 
+Для `orchestration.mergeStrategy: "pr"` потрібен автентифікований `gh`. Ранер перевіряє цільову гілку та SHA відкритого PR і залишає тикет на рев’ю. За прямого злиття ранер має підтвердити наявність перевіреного коміту в цільовій гілці та успішно виконати `verify.sh --full` перед завершенням тикета.
+
 **Докази виконання (Evidence) та Git Trailers:**
 - Субагенти `implementer` та `merger` додають у коміти структуровані Git-трейлери (`Ticket: <ticket-id>`, `Verified: <summary>`, `Reviewed: APPROVED`, `PR: <url>`), які `dashboard.mjs` автоматично підтягує у вкладку **Evidence** разом із diff-статистикою та зміненими файлами.
 - Субагент `tester` зберігає скріншоти UI-перевірки (наприклад, `desktop.png`, `mobile.png`) у `.agents/evidence/<ticket-id>/`, а `afk-loop.sh` атомарно формує `proof.json` після мерджу. Директорії `.agents/runtime/` та `.agents/evidence/` додаються до `.gitignore`.
@@ -209,6 +212,7 @@ node ./.agents/scripts/dashboard.mjs
 У самому `agents-workflow` скрипти зберігаються поруч зі своїми скілами (`skills/basic/<skill>/scripts/`, а крос-агентні хуки — у `skills/basic/aw-init-agents/templates/hooks/`). Під час виконання `/aw-init-agents` або `/aw-update-agents` вони синхронізуються в єдину папку `.agents/scripts/` цільового репозиторію:
 ```text
 .agents/
+├── installation.json          # Клієнти, ревізія та контрольні суми
 ├── workflow.json              # Конфіг Kanban, Docker-клонування, моделей та лімітів
 ├── rules/                     # Внутрішні інженерні стандарти (діють під капотом)
 │   ├── codebase-design.md
@@ -217,12 +221,16 @@ node ./.agents/scripts/dashboard.mjs
 │   ├── code-review.md
 │   ├── sync-contracts.md
 │   └── code-simplification.md
-├── agents/                    # 10 спеціалізованих субагентів
+├── agents/                    # 14 спеціалізованих субагентів
 │   ├── explorer.md
 │   ├── implementer.md
 │   ├── tester.md
 │   ├── input-breaker.md
 │   ├── flow-breaker.md
+│   ├── concurrency-breaker.md
+│   ├── recovery-breaker.md
+│   ├── migration-breaker.md
+│   ├── environment-breaker.md
 │   ├── ui-polisher.md
 │   ├── reviewer.md
 │   ├── merger.md

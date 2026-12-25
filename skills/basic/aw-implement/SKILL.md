@@ -47,7 +47,7 @@ Dispatch a fresh sub-agent rooted at `.worktrees/wt-<ticket-id>` with the instru
 ### Step 4: Deterministic Verify-Gate & Parallel Evaluation Fan-Out (Fresh Contexts)
 Run the deterministic gate (`./.agents/scripts/verify.sh --affected`) inside `.worktrees/wt-<ticket-id>`. If it fails, send the failure tail back to a fresh Implementer sub-agent immediately.
 
-Once the deterministic gate passes, launch **all applicable read-only evaluators in parallel**, each in its own fresh context window:
+Once the deterministic gate passes, schedule all applicable read-only evaluators with at most `orchestration.maxParallelEvaluators` active per ticket (default 2), each in its own fresh context window:
 1. **Smart Tester (`tester`) — always:** Follow `.agents/agents/tester.md`. Inspect `git diff main...HEAD`, select and run the appropriate verification tier (`--affected` + neighboring module callers + E2E smoke tests + Geometry/Text-Range Diagnostic Radar if public facades/UI changed), save local UI verification screenshots (`1440x900`, `1024x768`, `390x844`) into `.agents/evidence/<ticket-id>/`, keep raw logs in the worktree, and return `TEST_VERDICT: PASSED` or `TEST_VERDICT: FAILED` with a short root-cause diagnosis.
 2. **Independent Reviewer (`reviewer`) — always:** Follow `.agents/agents/reviewer.md` and `.agents/rules/code-review.md`. Inspect `git diff main...HEAD` across both axes (Spec & Doubt + Deep Modules & Architecture) and return `REVIEW_DECISION: APPROVED` or `REVIEW_DECISION: CHANGES_REQUESTED` with concise, actionable fixes.
 3. **UI Polisher (`ui-polisher`) — conditional:** Launch in parallel when `orchestration.roles.uiPolisher.enabled` is not `false`, `LAYERS_TOUCHED` includes `ui` or `frontend` (falling back to a `git diff` UI file extension check only if `LAYERS_TOUCHED` was omitted), and `.agents/agents/ui-polisher.md` exists. Follow `.agents/agents/ui-polisher.md` to inspect 3-viewport zoomed crops with `.agents/scripts/ui-ref.py` and return `POLISH_VERDICT: APPROVED` or `POLISH_VERDICT: POLISH_REQUIRED` with a region-by-region defect list.
@@ -55,18 +55,28 @@ Once the deterministic gate passes, launch **all applicable read-only evaluators
 4. **Input Breaker** follows `.agents/agents/input-breaker.md` to exercise unusual data and boundary values. Use role `inputBreaker` and require `INPUT_VERDICT: PASSED` or `INPUT_VERDICT: FAILED`.
 5. **Flow Breaker** follows `.agents/agents/flow-breaker.md` to test repetition, interruption and recovery. Use role `flowBreaker` and require `FLOW_VERDICT: PASSED` or `FLOW_VERDICT: FAILED`.
 
-Launch each breaker independently when its file exists and `orchestration.roles.<role>.enabled` is not false. Inherit the tester provider and model unless overridden. Give each a separate disposable fixture namespace. Require a single standalone verdict line and treat missing or ambiguous verdicts as failures.
+6. Run `bash .agents/scripts/select-breakers.sh <base-sha> <candidate-sha>` in the worktree. Stop on selector errors. Only launch the following specialists for the printed roles. Recompute the selection for each changed candidate.
+
+| Role | Config key | Required verdict prefix |
+| --- | --- | --- |
+| concurrency-breaker | concurrencyBreaker | CONCURRENCY_VERDICT |
+| recovery-breaker | recoveryBreaker | RECOVERY_VERDICT |
+| migration-breaker | migrationBreaker | MIGRATION_VERDICT |
+| environment-breaker | environmentBreaker | ENVIRONMENT_VERDICT |
+
+Read each role's `.agents/agents/<role>.md`. Launch each breaker independently when its file exists and `orchestration.roles.<role>.enabled` is not false. Inherit the tester provider and model unless overridden. Give each a separate disposable fixture namespace. For every evaluator require a successful process exit and a single standalone verdict line and treat missing or ambiguous verdicts as failures.
 
 ### Step 5: Fan-In Aggregation & Single-Pass Retry
 Wait for all launched parallel evaluators to complete:
-- If **all** launched evaluators pass (`TEST_VERDICT: PASSED`, `REVIEW_DECISION: APPROVED`, plus each launched specialist’s `INPUT_VERDICT: PASSED`, `FLOW_VERDICT: PASSED` or `POLISH_VERDICT: APPROVED`), proceed straight to Step 6 (`merger`).
+- If **all** launched evaluators pass (`TEST_VERDICT: PASSED`, `REVIEW_DECISION: APPROVED`, plus `<PREFIX>_VERDICT: PASSED` for every launched breaker and `POLISH_VERDICT: APPROVED` when applicable), proceed straight to Step 6 (`merger`).
 - If **one or more** evaluators fail, concatenate **all** failing outputs into a single structured feedback block (`=== TESTER FEEDBACK ===`, `=== INPUT BREAKER FEEDBACK ===`, `=== FLOW BREAKER FEEDBACK ===`, `=== UI POLISHER FEEDBACK ===`, `=== REVIEWER FEEDBACK ===`) and dispatch **one** fresh Implementer retry pass (up to `maxReviewIterations`). Every modified candidate commit re-enters the deterministic gate and parallel evaluation fan-out.
 
 ### Step 6: Confirm Delivery & Spawn Merger Sub-Agent
 Once all parallel evaluators pass, share the verified commit, acceptance results, and evidence. In the interactive flow, ask whether to proceed with the configured PR or merge step, revise the result, or inspect the evidence. Wait for the user to approve the verified commit. If they request a change, return to the Implementer and repeat the verification and delivery checkpoint for the new commit.
 
 After approval:
-- Merge `feat/<ticket-id>` into the base branch (or open a PR if `mergeStrategy == "pr"`).
+- For `mergeStrategy == "pr"`, open or update a draft PR. Verify its head matches the approved SHA and the base is correct. Return its URL and retain the worktree. Keep the ticket open pending actual integration.
+- For direct integration merge `feat/<ticket-id>` into the base branch. Confirm the checked-out branch and `git merge-base --is-ancestor <approved-sha> HEAD`. Stop and retain the worktree on any failure, including missing verification scripts.
 - Run `./.agents/scripts/verify.sh --full` on the base branch to verify full integration.
 - Mark the ticket as `done` in `.agents/tickets/<ticket-id>.md` (or tracker).
 - Tear down the worktree and purge all cloned Docker databases/containers/volumes:

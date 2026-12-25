@@ -1175,7 +1175,7 @@ const TOPIC_PALETTE = [
 
 const STANDALONE_TOPIC_COLOR = '#7a7a85';
 
-const OPTIONAL_EVALUATORS = ['input-breaker', 'flow-breaker', 'ui-polisher'];
+const OPTIONAL_EVALUATORS = ['input-breaker', 'flow-breaker', 'concurrency-breaker', 'recovery-breaker', 'migration-breaker', 'environment-breaker', 'ui-polisher'];
 const PARALLEL_EVALUATORS = new Set(['tester', ...OPTIONAL_EVALUATORS, 'reviewer']);
 
 const TRACKED_AGENT_ROLES = [
@@ -3636,7 +3636,7 @@ function renderDashboardHtml() {
     .role-badge.orchestrator { color: #d4d4dc; border-color: rgba(212, 212, 220, 0.25); background: rgba(212, 212, 220, 0.08); }
     .role-badge.explorer { color: #7cc4d4; border-color: rgba(124, 196, 212, 0.3); background: rgba(124, 196, 212, 0.09); }
     .role-badge.implementer { color: var(--accent); border-color: rgba(163, 213, 245, 0.3); background: rgba(163, 213, 245, 0.09); }
-    .role-badge.input-breaker, .role-badge.flow-breaker, .role-badge.tester { color: var(--syn-mint); border-color: rgba(126, 200, 160, 0.3); background: rgba(126, 200, 160, 0.09); }
+    .role-badge[class*="-breaker"], .role-badge.tester { color: var(--syn-mint); border-color: rgba(126, 200, 160, 0.3); background: rgba(126, 200, 160, 0.09); }
     .role-badge.ui-polisher { color: #f0a8c8; border-color: rgba(240, 168, 200, 0.32); background: rgba(240, 168, 200, 0.1); }
     .role-badge.reviewer { color: var(--syn-lilac); border-color: rgba(183, 156, 247, 0.3); background: rgba(183, 156, 247, 0.09); }
     .role-badge.merger { color: var(--syn-amber); border-color: rgba(229, 169, 114, 0.3); background: rgba(229, 169, 114, 0.09); }
@@ -6221,7 +6221,7 @@ function renderDashboardHtml() {
       if (p === 'orchestrator') return '#d4d4dc';
       if (p === 'explorer') return '#7cc4d4';
       if (p === 'implementer') return '#a3d5f5';
-      if (p === 'tester' || p === 'input-breaker' || p === 'flow-breaker' || p === 'commit' || p === 'done') return '#7ec8a0';
+      if (p === 'tester' || String(p).endsWith('-breaker') || p === 'commit' || p === 'done') return '#7ec8a0';
       if (p === 'ui-polisher') return '#f0a8c8';
       if (p === 'reviewer') return '#b79cf7';
       if (p === 'merger') return '#e5a972';
@@ -6418,7 +6418,7 @@ function renderDashboardHtml() {
           '<polyline points="3,-4 7,0 3,4" fill="none" stroke="' + stroke + '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>' +
           '<line x1="1.2" y1="-5" x2="-1.2" y2="5" stroke="' + stroke + '" stroke-width="1.5" stroke-linecap="round"/>';
       }
-      if (r === 'tester' || r === 'input-breaker' || r === 'flow-breaker') {
+      if (r === 'tester' || String(r).endsWith('-breaker')) {
         return '<polyline points="-5.5,0.5 -1.8,4.2 5.8,-4.2" fill="none" stroke="' + stroke + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
       }
       if (r === 'ui-polisher') {
