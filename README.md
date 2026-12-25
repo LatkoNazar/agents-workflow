@@ -150,6 +150,12 @@ flowchart LR
 6. **`merger.md`** — інтегратор гілок: фінальний `verify.sh --full`, мердж у `main` та знесення Docker-сандбоксу.
 7. **`security-auditor.md`** — аудит безпеки меж довіри (IDOR/BOLA, Auth bypass, HMAC-вебхуки, race conditions).
 8. **`web-performance-auditor.md`** — аудит Core Web Vitals (LCP, INP, CLS), зняття DevTools MCP трейсів та пошук важких бандлів.
+9. **`input-breaker.md`** перевіряє порожні поля, незвичні символи та граничні значення. Наприклад, чи зберігається останній символ після повторного відкриття форми.
+10. **`flow-breaker.md`** повторює й перериває дії. Наприклад, чи не створює подвійне натискання «Зберегти» два записи.
+
+Обидва агенти запускаються паралельно з `tester` у чаті та через `afk-loop.sh`. Кожен працює з власними тестовими даними до 5 хвилин або 10 сценаріїв. Збій блокує злиття. Агент повертає кроки відтворення, очікуваний і фактичний результати та шлях до доказів. Якщо середовище недоступне, агент окремо вказує причину.
+
+Щоб додати агентів до наявного проєкту, запусти `/aw-update-agents` з оновленої версії. За замовчуванням обидва успадковують провайдера й модель `tester`. Щоб вимкнути окрему перевірку, установи `orchestration.roles.inputBreaker.enabled` або `orchestration.roles.flowBreaker.enabled` у `false` у файлі `.agents/workflow.json`.
 
 ---
 
@@ -211,10 +217,12 @@ node ./.agents/scripts/dashboard.mjs
 │   ├── code-review.md
 │   ├── sync-contracts.md
 │   └── code-simplification.md
-├── agents/                    # 8 спеціалізованих субагентів
+├── agents/                    # 10 спеціалізованих субагентів
 │   ├── explorer.md
 │   ├── implementer.md
 │   ├── tester.md
+│   ├── input-breaker.md
+│   ├── flow-breaker.md
 │   ├── ui-polisher.md
 │   ├── reviewer.md
 │   ├── merger.md

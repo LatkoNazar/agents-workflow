@@ -19,7 +19,7 @@ Supports **two execution engines** automatically:
 
 The user-facing session owns the brief, task state, and decisions. Delegate implementation edits, test execution, code review, and integration. If no worker can run, report the blocker and retain the brief.
 
-On each handoff, pass the ticket and acceptance criteria, worktree path, base and candidate commit IDs, and any prior findings the worker needs. Ask workers to return the commit they acted on, a verdict, evidence paths, and any blocking findings. Keep raw logs and full diffs in the worktree. Tester and Reviewer results apply to the candidate commit they inspected. If the candidate changes, send it through both gates again.
+On each handoff, pass the ticket and acceptance criteria, worktree path, base and candidate commit IDs, and any prior findings the worker needs. Ask workers to return the commit they acted on, a verdict, evidence paths, and any blocking findings. Keep raw logs and full diffs in the worktree. All evaluation results apply to the candidate commit they inspected. If the candidate changes, send it through all applicable gates again.
 
 > **Optional Live Telemetry:** On each sub-agent handoff in chat runs, call `FROM_AGENT=<role> TO_AGENT=<next> DURATION_SEC=<sec> VERDICT=<verdict> ./.agents/scripts/runtime-state.sh <ticket-id> <phase> <attempt> <context_tokens> "<summary>"` (e.g., `VERDICT=STARTED|HANDOFF|PASSED|FAILED|APPROVED|CHANGES_REQUESTED|MERGED`) to update `.agents/runtime/<ticket-id>.json` and `.events.jsonl` so `/aw-dashboard`'s live `Stream` and `Graph` tabs populate in real time with per-agent Smart Zone status and retry loops.
 
@@ -52,10 +52,15 @@ Once the deterministic gate passes, launch **all applicable read-only evaluators
 2. **Independent Reviewer (`reviewer`) — always:** Follow `.agents/agents/reviewer.md` and `.agents/rules/code-review.md`. Inspect `git diff main...HEAD` across both axes (Spec & Doubt + Deep Modules & Architecture) and return `REVIEW_DECISION: APPROVED` or `REVIEW_DECISION: CHANGES_REQUESTED` with concise, actionable fixes.
 3. **UI Polisher (`ui-polisher`) — conditional:** Launch in parallel when `orchestration.roles.uiPolisher.enabled` is not `false`, `LAYERS_TOUCHED` includes `ui` or `frontend` (falling back to a `git diff` UI file extension check only if `LAYERS_TOUCHED` was omitted), and `.agents/agents/ui-polisher.md` exists. Follow `.agents/agents/ui-polisher.md` to inspect 3-viewport zoomed crops with `.agents/scripts/ui-ref.py` and return `POLISH_VERDICT: APPROVED` or `POLISH_VERDICT: POLISH_REQUIRED` with a region-by-region defect list.
 
+4. **Input Breaker** follows `.agents/agents/input-breaker.md` to exercise unusual data and boundary values. Use role `inputBreaker` and require `INPUT_VERDICT: PASSED` or `INPUT_VERDICT: FAILED`.
+5. **Flow Breaker** follows `.agents/agents/flow-breaker.md` to test repetition, interruption and recovery. Use role `flowBreaker` and require `FLOW_VERDICT: PASSED` or `FLOW_VERDICT: FAILED`.
+
+Launch each breaker independently when its file exists and `orchestration.roles.<role>.enabled` is not false. Inherit the tester provider and model unless overridden. Give each a separate disposable fixture namespace. Require a single standalone verdict line and treat missing or ambiguous verdicts as failures.
+
 ### Step 5: Fan-In Aggregation & Single-Pass Retry
 Wait for all launched parallel evaluators to complete:
-- If **all** launched evaluators pass (`TEST_VERDICT: PASSED`, `REVIEW_DECISION: APPROVED`, and if launched `POLISH_VERDICT: APPROVED`), proceed straight to Step 6 (`merger`).
-- If **one or more** evaluators fail, concatenate **all** failing outputs into a single structured feedback block (`=== TESTER FEEDBACK ===`, `=== UI POLISHER FEEDBACK ===`, `=== REVIEWER FEEDBACK ===`) and dispatch **one** fresh Implementer retry pass (up to `maxReviewIterations`). Every modified candidate commit re-enters the deterministic gate and parallel evaluation fan-out.
+- If **all** launched evaluators pass (`TEST_VERDICT: PASSED`, `REVIEW_DECISION: APPROVED`, plus each launched specialist’s `INPUT_VERDICT: PASSED`, `FLOW_VERDICT: PASSED` or `POLISH_VERDICT: APPROVED`), proceed straight to Step 6 (`merger`).
+- If **one or more** evaluators fail, concatenate **all** failing outputs into a single structured feedback block (`=== TESTER FEEDBACK ===`, `=== INPUT BREAKER FEEDBACK ===`, `=== FLOW BREAKER FEEDBACK ===`, `=== UI POLISHER FEEDBACK ===`, `=== REVIEWER FEEDBACK ===`) and dispatch **one** fresh Implementer retry pass (up to `maxReviewIterations`). Every modified candidate commit re-enters the deterministic gate and parallel evaluation fan-out.
 
 ### Step 6: Confirm Delivery & Spawn Merger Sub-Agent
 Once all parallel evaluators pass, share the verified commit, acceptance results, and evidence. In the interactive flow, ask whether to proceed with the configured PR or merge step, revise the result, or inspect the evidence. Wait for the user to approve the verified commit. If they request a change, return to the Implementer and repeat the verification and delivery checkpoint for the new commit.

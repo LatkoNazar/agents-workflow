@@ -33,7 +33,7 @@ sync_script() {
   local fallback_src="$2"
   local dest_name="$3"
   local dest="$REPO_ROOT/.agents/scripts/$dest_name"
-  local src=""
+  local src="" backup
 
   if [[ -f "$primary_src" ]]; then
     src="$primary_src"
@@ -43,6 +43,11 @@ sync_script() {
 
   if [[ -n "$src" ]]; then
     if [[ ! "$src" -ef "$dest" ]]; then
+      if [[ "$dest_name" == "afk-loop.sh" && -f "$dest" ]] && ! cmp -s "$src" "$dest"; then
+        backup="$(mktemp "$dest.backup.XXXXXX")"
+        cp -p "$dest" "$backup"
+        echo "Saved previous runner at $backup"
+      fi
       cp "$src" "$dest"
     fi
     chmod +x "$dest" 2>/dev/null || true
@@ -64,6 +69,7 @@ if [[ -n "$SKILLS_ROOT" ]]; then
   sync_script "$SKILLS_ROOT/aw-update-agents/scripts/update-agents.sh" "$LEGACY_SCRIPTS_DIR/update-agents.sh" "update-agents.sh"
   sync_script "$SKILLS_ROOT/aw-ui-from-reference/scripts/ui-ref.py" "$LEGACY_SCRIPTS_DIR/ui-ref.py" "ui-ref.py"
   sync_script "$SKILLS_ROOT/aw-antislop/scripts/lint-ui.sh" "$LEGACY_SCRIPTS_DIR/lint-ui.sh" "lint-ui.sh"
+  sync_script "$SKILLS_ROOT/aw-implement/scripts/afk-loop.sh" "$LEGACY_SCRIPTS_DIR/afk-loop.sh" "afk-loop.sh"
   sync_script "$SKILLS_ROOT/aw-implement/scripts/runtime-state.sh" "$LEGACY_SCRIPTS_DIR/runtime-state.sh" "runtime-state.sh"
 
   for hook_script in setup-hooks.sh hook-pre-bash.sh hook-pre-edit.sh hook-prompt-route.sh hook-stop-verify.sh; do

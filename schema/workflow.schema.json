@@ -1,5 +1,16 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "role": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "agentFile": { "type": "string" }
+      }
+    }
+  },
   "title": "Agents Workflow Configuration (.agents/workflow.json)",
   "type": "object",
   "required": ["project", "kanban", "architecture", "sandbox", "orchestration"],
@@ -114,15 +125,15 @@
         "serialVerifyMutex": { "type": "boolean", "default": false },
         "roles": {
           "type": "object",
+          "properties": {
+            "inputBreaker": { "$ref": "#/definitions/role" },
+            "flowBreaker": { "$ref": "#/definitions/role" }
+          },
           "additionalProperties": {
-            "type": "object",
-            "required": ["provider", "model"],
-            "properties": {
-              "enabled": { "type": "boolean" },
-              "provider": { "type": "string" },
-              "model": { "type": "string" },
-              "agentFile": { "type": "string" }
-            }
+            "allOf": [
+              { "$ref": "#/definitions/role" },
+              { "required": ["provider", "model"] }
+            ]
           }
         }
       }

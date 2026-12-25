@@ -127,6 +127,14 @@
         "model": "claude-sonnet-4-6",
         "agentFile": ".agents/agents/tester.md"
       },
+      "inputBreaker": {
+        "enabled": true,
+        "agentFile": ".agents/agents/input-breaker.md"
+      },
+      "flowBreaker": {
+        "enabled": true,
+        "agentFile": ".agents/agents/flow-breaker.md"
+      },
       "uiPolisher": {
         "enabled": true,
         "provider": "claude",
