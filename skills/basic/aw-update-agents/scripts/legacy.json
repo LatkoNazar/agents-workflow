@@ -1,0 +1,40 @@
+{
+  "aw-dashboard/scripts/dashboard.mjs": [
+    "0ca054ecc0026f7105b12a614c9858f0d1dce89faaa789d388176fc2b0d573f8",
+    "0da4bedaed3df17968c5e06ecaa5cb8c392a0889d3269815256796b36670bdb3"
+  ],
+  "aw-implement/SKILL.md": [
+    "a1bf21f5f3cad07e584abcdb9d4c21c26f4ab7158b5aa42f1af6a64c4aa18f01",
+    "aafa81aacab57a57eba5c977c25773cd75d034ed79400304eb2bf2df20105e2c"
+  ],
+  "aw-implement/scripts/afk-loop.sh": [
+    "1de1cc3d4a500807ff1d5807b3e7bffbac372f0a214539860c1aef103c109874",
+    "ca8a3ad2271b573bd8a8d6bb1b3832589cc541d1855634f1ba4a2622e6a9618e"
+  ],
+  "aw-init-agents/SKILL.md": [
+    "2ac26e51beaa914732d139cda52e8f7c6cbc3ba987559f0e6767fe354d7e75f2",
+    "82b63231c3d2cf576aaced4bcd02354f05580979f1c901bc24be52d7f073213d"
+  ],
+  "aw-init-agents/templates/agents/implementer.md": [
+    "0e74f2bf388abe1e524a4e9a05fe25d25f2212de9044bf1420cb5d11985d7628",
+    "451cb8d7531de4fa15003cac570c2eaac0836bec13dae55dde5730775ab67838"
+  ],
+  "aw-init-agents/templates/agents/merger.md": [
+    "b3d5f3affdbdece32977ca6015e5b6eecfdabfb18e2e2d36e37ba30f343bbcad"
+  ],
+  "aw-init-agents/templates/hooks/setup-hooks.sh": [
+    "a62e03c9fdfbcdae03cba30e48c22e7bed09f86302fa5173ca6773061056a841"
+  ],
+  "aw-init-agents/templates/workflow.json.tpl": [
+    "3619bc5dd8704c1bf475dc34797db908911f2a4f579ac393b4a54be834ef7619",
+    "e71e68eb1a948c65ab9e6cc8fb78f08b2d0f0fb0e1efa48d038134102be51a82"
+  ],
+  "aw-update-agents/SKILL.md": [
+    "9e1b6c5151ccd12a6e03ac5433cdc750ad263b8854c4b72a38ed3f7bfef613e0",
+    "adb843eef31804b801b2e3708934a3831bc756dfaf0e07537cf86b8b754df4c8"
+  ],
+  "aw-update-agents/scripts/update-agents.sh": [
+    "11ba9a2c839505ed7f3d68549e06d0ba32510d0280c1408e5792dcb2ac427e7a",
+    "2e97b4467c08950e551147c8850975f795c04299f01bfb3c4c6b272f29332135"
+  ]
+}

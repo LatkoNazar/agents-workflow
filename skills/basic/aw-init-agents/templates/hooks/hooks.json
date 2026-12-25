@@ -1,0 +1,142 @@
+{
+  "standard": {
+    "hooks": {
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "./.agents/scripts/hook-prompt-route.sh"
+            }
+          ]
+        }
+      ],
+      "PreToolUse": [
+        {
+          "matcher": "Bash|run_shell_command|run_command",
+          "hooks": [
+            {
+              "type": "command",
+              "command": "./.agents/scripts/hook-pre-bash.sh"
+            }
+          ]
+        },
+        {
+          "matcher": "Edit|Write|MultiEdit|NotebookEdit|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|apply_patch",
+          "hooks": [
+            {
+              "type": "command",
+              "command": "./.agents/scripts/hook-pre-edit.sh"
+            }
+          ]
+        }
+      ],
+      "Stop": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "./.agents/scripts/hook-stop-verify.sh"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "gemini": {
+    "hooks": {
+      "BeforeAgent": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "./.agents/scripts/hook-prompt-route.sh"
+            }
+          ]
+        }
+      ],
+      "BeforeTool": [
+        {
+          "matcher": "run_shell_command|Bash|run_command",
+          "hooks": [
+            {
+              "type": "command",
+              "command": "./.agents/scripts/hook-pre-bash.sh"
+            }
+          ]
+        },
+        {
+          "matcher": "Edit|Write|MultiEdit|NotebookEdit|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|apply_patch",
+          "hooks": [
+            {
+              "type": "command",
+              "command": "./.agents/scripts/hook-pre-edit.sh"
+            }
+          ]
+        }
+      ],
+      "AfterAgent": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "./.agents/scripts/hook-stop-verify.sh"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "devin": {
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./.agents/scripts/hook-prompt-route.sh",
+            "timeout": 60,
+            "show_output": false
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(exec|shell_command)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./.agents/scripts/hook-pre-bash.sh",
+            "timeout": 60,
+            "show_output": false
+          }
+        ]
+      },
+      {
+        "matcher": "^(edit|write|notebook_edit|apply_patch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./.agents/scripts/hook-pre-edit.sh",
+            "timeout": 60,
+            "show_output": false
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./.agents/scripts/hook-stop-verify.sh",
+            "timeout": 60,
+            "show_output": false
+          }
+        ]
+      }
+    ]
+  }
+}

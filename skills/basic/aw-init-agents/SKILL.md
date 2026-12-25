@@ -1,6 +1,7 @@
 ---
 name: aw-init-agents
 description: "Scaffold .agents/ workflow: setup Docker sandboxes, worktrees, multi-agent hooks, sub-agents, and AGENTS.md."
+argument-hint: "[--only codex,gemini | --all]"
 disable-model-invocation: true
 ---
 
@@ -95,39 +96,15 @@ Wait for the user's confirmation or adjustments before generating files.
 
 ---
 
-### Phase 3: Ensure Basic Skills & Rules Are Present
+### Phase 3: Select and install clients
 
-Ensure the core workflow skills exist in `.agents/skills/` (and are linked into `.claude/skills/` if `.claude` is used):
-- `aw-init-agents`
-- `aw-find-skills`
-- `aw-grill-me`
-- `aw-handoff`
-- `aw-antislop`
-- `aw-ui-from-reference`
-- `aw-to-spec`
-- `aw-to-tickets`
-- `aw-implement`
-- `aw-dashboard`
-- `aw-update-agents`
-- `aw-improve-architecture`
-- `orchestrate-work`
-- `lint-comments`
+Honor explicit `--only` or `--all`. Otherwise reuse `.agents/installation.json` or ask which clients to install. Allow one or more of codex (gpt), gemini, claude, cursor and devin. Use the first as the default provider on a new project. Confirm compatible models with the project owner. Keep existing routing on upgrades.
 
-And ensure the autonomous engineering rules exist in `.agents/rules/`:
-- `codebase-design.md`
-- `tdd.md`
-- `ddd.md`
-- `code-review.md`
-- `sync-contracts.md`
-- `code-simplification.md`
-
-If the user installed only `aw-init-agents` via `npx skills add <repo> --skill aw-init-agents`, copy or install the remaining basic skills and rules from the same repository source (or run `npx skills add <repo-url>`).
-
----
+Follow `aw-update-agents` to run the current installer with the chosen flags from the project root. If only this skill is available, clone https://github.com/LatkoNazar/agents-workflow.git to a temporary checkout and invoke its updater with `--source` pointing to that checkout. Summarize actual changes. Never run a blanket all-client bootstrap. Stop on failure.
 
 ### Phase 4: Generate Project `.agents/` Infrastructure
 
-Using the templates in `./templates/` and the co-located skill `scripts/` directories as your baseline, customize and write the following files into the target repository's unified `.agents/` directory:
+Keep the installed defaults and existing customizations. Only tailor project-specific values for selected clients. Using the templates in `./templates/` and the co-located skill `scripts/` directories as your baseline, customize and write the following files into the target repository's unified `.agents/` directory:
 
 1. **`.agents/workflow.json`** (from `aw-init-agents/templates/workflow.json.tpl`):
    - Record the chosen Kanban provider (`local`, `github`, `trello`, `linear`), paths, and label conventions.
@@ -164,7 +141,7 @@ Using the templates in `./templates/` and the co-located skill `scripts/` direct
 6. **Focused Sub-Agents in `.agents/agents/*.md`** (from `aw-init-agents/templates/agents/*.md`):
    - Generate `explorer.md`, `implementer.md`, `tester.md`, `input-breaker.md`, `flow-breaker.md`, `ui-polisher.md`, `reviewer.md`, `merger.md`, `security-auditor.md`, `web-performance-auditor.md`, plus any agreed domain-specific sub-agents.
    - Inject the project's exact coding standards, deep-module rules, and vertical-slice requirements directly into `reviewer.md` (**Push model**).
-   - Symlink or copy `.agents/agents/*.md` into `.claude/agents/` so Claude Code, Antigravity, and other tools discover them natively.
+   - Only when Claude is selected, symlink or copy `.agents/agents/*.md` into `.claude/agents/` so Claude Code, Antigravity, and other tools discover them natively.
 
 7. **Autonomous Agent Rules in `.agents/rules/*.md`** (from `aw-init-agents/templates/rules/*.md`):
    - Copy internal engineering standards (`codebase-design.md`, `tdd.md`, `ddd.md`, `code-review.md`, `sync-contracts.md`, `code-simplification.md`) into `.agents/rules/`.
@@ -172,7 +149,7 @@ Using the templates in `./templates/` and the co-located skill `scripts/` direct
 
 8. **Agent Hooks Auto-Setup (`setup-hooks.sh`) & Chrome DevTools MCP (`.mcp.json`)**:
    - Copy `hook-prompt-route.sh`, `hook-pre-bash.sh`, `hook-pre-edit.sh`, `hook-stop-verify.sh`, and `setup-hooks.sh` from `aw-init-agents/templates/hooks/` into `.agents/scripts/` (`chmod +x`).
-   - Run `./.agents/scripts/setup-hooks.sh`: it checks if native agent hooks exist for **Claude Code** (`.claude/settings.json`), **Codex CLI** (`.codex/hooks.json`), **Gemini CLI** (`.gemini/settings.json`), **Cursor** (`.cursor/hooks.json`), and **Devin CLI** (`.devin/hooks.v1.json`), and creates/merges all 5 simultaneously if missing:
+   - The installer merges hooks only for selected clients. Re-run `./.agents/scripts/setup-hooks.sh` if needed.
      - **`UserPromptSubmit` / `BeforeAgent` (`hook-prompt-route.sh`):** Injects a concise routing reminder on every prompt when `.agents/workflow.json` exists so agents always start via `orchestrate-work`, respect the Ticket-First Gate, use `worktree-up.sh`, brief workers with `.agents/agents/<role>.md` + `.agents/rules/*.md`, and log handoffs with `runtime-state.sh`.
      - **`PreToolUse` (`hook-pre-bash.sh`):** Hard-blocks (`deny`) destructive commands (`git push --force`, `git reset --hard`, `git clean -f`, `git add .env`, `rm -rf ..`) and raw `git worktree add` (when `./.agents/scripts/worktree-up.sh` is executable), and prompts the user (`ask`) before any normal `git push` so you always control remote pushes.
      - **`PreToolUse` (`hook-pre-edit.sh` — Ticket-First Gate):** Hard-blocks (`deny`) source code edits unless at least one `.agents/tickets/*.md` file has `status: in-progress` (while always allowing edits to `.agents/*`, docs, and agent config files).
@@ -188,5 +165,5 @@ Using the templates in `./templates/` and the co-located skill `scripts/` direct
      - `tester` saves UI verification screenshots (e.g., `desktop.png`, `mobile.png`) into `.agents/evidence/<ticket-id>/`, and `afk-loop.sh` writes `.agents/evidence/<ticket-id>/proof.json` atomically upon merge for inspection in the dashboard's **Evidence** tab.
 
 10. **Concise `AGENTS.md`** (from `templates/AGENTS.md.tpl`):
-   - Create or update `AGENTS.md` at the repository root (supported natively by Claude Code, Codex, Antigravity, Cursor, and Windsurf—no duplicate `CLAUDE.md` needed).
+   - Customize the installed instruction files for selected clients only (GEMINI.md, CLAUDE.md or AGENTS.md).
    - Keep it **under 100 lines** so every session starts cleanly inside the Smart Zone (<100k tokens).
