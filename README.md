@@ -1,13 +1,13 @@
 # `agents-workflow` 🤖⚡
 
 > **Універсальна інженерна система скілів, Git Worktree та Docker-сандбоксів для AI кодинг-агентів.**  
-> Працює одночасно в **Claude Code, OpenAI Codex, Gemini CLI / Antigravity, Cursor та Windsurf** через єдиний відкритий стандарт `.agents/` та `AGENTS.md`.
+> Вибери один або кілька клієнтів для кожного проєкту. Інсталятор підтримує **Claude Code, OpenAI Codex, Gemini CLI, Cursor і Devin CLI**.
 
 ---
 
 ## Встановлення в проєкті
 
-З кореня цільового Git-репозиторію отримай свіжу копію системи та вибери клієнтів. Цим способом можна також перейти зі старої версії без збереженого списку клієнтів. Потрібні Bash, Git і Python 3.9+.
+З кореня цільового Git-репозиторію отримай свіжу копію системи та вибери клієнтів. Якщо в проєкті вже є `.agents/`, спершу переглянь інструкцію з переходу нижче. Потрібні Bash, Git і Python 3.9+.
 
 ```bash
 git clone --depth 1 https://github.com/LatkoNazar/agents-workflow.git ../agents-workflow
@@ -16,10 +16,28 @@ bash ../agents-workflow/skills/basic/aw-update-agents/scripts/update-agents.sh -
 
 Для одного клієнта вкажи `--only gemini` або `--only codex` (також `gpt`). Доступні також `claude`, `cursor`, `devin` і `--all`. Файл `.agents/installation.json` зберігає вибір, версію джерела та контрольні суми файлів. Після встановлення в новому проєкті запусти `/aw-init-agents`, щоб налаштувати перевірки й робоче середовище під свій стек.
 
+### Перехід зі старої версії
+
+Якщо в проєкті ще немає `.agents/installation.json`, використовуй скрипт зі свіжої копії системи. Старий локальний скрипт може налаштувати всі клієнти. Підготуй копію командою `git clone` вище або онови наявну через `git -C ../agents-workflow pull --ff-only`.
+
+З кореня цільового проєкту переглянь план. Заміни `codex,gemini` на свій список клієнтів в обох командах.
+
+```bash
+bash ../agents-workflow/skills/basic/aw-update-agents/scripts/update-agents.sh --source ../agents-workflow --only codex,gemini --dry-run
+```
+
+Перевір `Skipped` і `Preserved`. Якщо план підходить, застосуй його.
+
+```bash
+bash ../agents-workflow/skills/basic/aw-update-agents/scripts/update-agents.sh --source ../agents-workflow --only codex,gemini
+```
+
+Якщо в `Skipped` є сам `update-agents.sh` або `installation.py`, продовжуй запускати скрипт зі свіжої копії, доки не узгодиш локальні зміни. Перевір провайдерів ролей у `.agents/workflow.json` через `--doctor`. Інсталятор зберігає наявні налаштування проєкту.
+
 ## 🚀 Як цим користуватися (Покроковий гайд)
 
 ### Крок 1. Перша ініціалізація в репозиторії (`/aw-init-agents`)
-Відкрий чат будь-якого агента (**Claude Code, Codex CLI, Cursor, Antigravity**) у своєму проекті та напиши:
+Відкрий чат вибраного клієнта у своєму проєкті та напиши:
 ```text
 /aw-init-agents
 ```
@@ -89,13 +107,31 @@ flowchart LR
 | `./.agents/scripts/update-agents.sh --doctor` | Перевірка встановлення й доступності інструментів |
 | `./.agents/scripts/update-agents.sh --rollback` | Відкат останнього оновлення з локальної резервної копії Git |
 
-Переглянь у звіті додані та оновлені файли. Якщо файл змінено вручну, порівняй його з шаблоном і перенеси потрібні зміни. Для старих проєктів спершу виконай команду встановлення зі свіжої копії з параметром `--dry-run`. Перевір вибір клієнтів і повтори команду без цього параметра.
+Щоб змінити вибір для наступних оновлень, виконай `./.agents/scripts/update-agents.sh --only gemini` або вкажи кілька клієнтів через кому. Каталоги невибраних клієнтів залишаться на диску. Відкат охоплює останню операцію зі змінами. Якщо після неї ти відредагував файли, які треба відновити, скрипт зупинить відкат.
+
+Скорочений звіт тестового оновлення для Codex
+
+```text
+Clients: codex
+Updated skills: aw-init-agents
+Updated agents: flow-breaker
+Added: 0
+Updated: 3
+  .agents/skills/aw-init-agents/templates/agents/flow-breaker.md
+  .agents/agents/flow-breaker.md
+  .agents/installation.json
+Preserved: 5
+Skipped: 0
+Unchanged: 93
+```
+
+У цьому прикладі змінилися шаблон, робочий файл агента та опис інсталяції. `Preserved` показує файли, якими керує проєкт. `Skipped` перелічує пропущені файли й причини. Порівняй їх із шаблонами та перенеси потрібні зміни вручну. Для нових навичок і ролей з'являться рядки `Added skills` та `Added agents`.
 
 ---
 
 ## 📚 Каталог скілів (`skills/`) та правил (`rules/`)
 
-При вводі `/` у будь-якому агенті (Codex, Claude Code, Cursor, Antigravity) відображаються **виключно інтерактивні команди для розробника** (згруповані префіксом `/aw-*`). Усі технічні стандарти коду та перевірки винесені у внутрішні правила (`rules/`) і діють під капотом, не засмічуючи меню автокомпліту.
+Використовуй команди `/aw-*` у клієнтах, які підтримують їх виклик через `/`. Усі технічні стандарти коду та перевірки винесені у внутрішні правила (`rules/`) і діють під капотом, не засмічуючи меню автокомпліту.
 
 ### 🟢 Інтерактивні сліш-команди для розробника (`skills/`)
 | Сліш-команда | Підпис в автокомпліті | Призначення |
@@ -162,7 +198,7 @@ flowchart LR
 
 ## 🛡️ Крос-агентні запобіжники та хуки
 
-Система налаштовує нативні запобіжники для вибраних клієнтів серед **Claude Code** (`.claude/settings.json`), **OpenAI Codex CLI** (`.codex/hooks.json`), **Gemini CLI / Antigravity** (`.gemini/settings.json`) та **Cursor** (`.cursor/hooks.json`) і **Devin** (`.devin/hooks.v1.json`) через скрипт `setup-hooks.sh`:
+Система налаштовує нативні запобіжники для вибраних клієнтів серед **Claude Code** (`.claude/settings.json`), **OpenAI Codex CLI** (`.codex/hooks.json`), **Gemini CLI** (`.gemini/settings.json`) та **Cursor** (`.cursor/hooks.json`) і **Devin** (`.devin/hooks.v1.json`) через скрипт `setup-hooks.sh`:
 
 1. **Жорстке блокування (`deny`):**
    - `git push --force` / `-f` / `--force-with-lease`
@@ -242,7 +278,7 @@ node ./.agents/scripts/dashboard.mjs
 │   ├── verify.sh              # Єдиний контур: Boundary check -> Backend -> Contracts -> Frontend
 │   ├── lint-ui.sh             # Опціональний UI-лінтер токенів та анти-слопу
 │   ├── ui-ref.py              # Накладання координатної сітки 0..100% та кропінг кластерів
-│   ├── setup-hooks.sh         # Автоналаштування хуків для Claude, Codex, Gemini, Cursor
+│   ├── setup-hooks.sh         # Автоналаштування хуків для вибраних клієнтів
 │   ├── update-agents.sh       # Безпечне оновлення скілів, правил, скриптів та хуків
 │   ├── hook-prompt-route.sh   # UserPromptSubmit/BeforeAgent: нагадування про orchestrate-work та правила
 │   ├── hook-pre-bash.sh       # PreToolUse: блокування деструктивних дій, сирого git worktree add та ask на git push
