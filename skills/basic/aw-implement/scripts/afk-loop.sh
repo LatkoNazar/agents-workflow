@@ -11,7 +11,22 @@ LAST_CONTEXT_TOKENS=0
 MODE="${MODE:-}"
 TARGET_TICKET="${1:-}"
 
-if [[ -f "$WORKFLOW_JSON" ]] && command -v jq >/dev/null 2>&1; then
+if [[ -f "$WORKFLOW_JSON" ]]; then
+  if ! command -v jq >/dev/null 2>&1; then
+    echo "jq is required to read $WORKFLOW_JSON. Install jq before running afk-loop." >&2
+    exit 1
+  fi
+  if ! jq -es '
+    def optional_object: type == "object" or . == null;
+    length == 1 and (.[0] | type == "object"
+      and (.orchestration | optional_object)
+      and (.orchestration.roles | optional_object)
+      and all(.orchestration.roles | .inputBreaker, .flowBreaker;
+        optional_object and (. == null or (has("enabled") | not) or (.enabled | type == "boolean"))))
+  ' "$WORKFLOW_JSON" >/dev/null; then
+    echo "Invalid workflow configuration in $WORKFLOW_JSON. Expected one JSON object with boolean breaker enabled flags when specified." >&2
+    exit 1
+  fi
   DEFAULT_MODE="$(jq -r '.orchestration.defaultTemplate // "sequential-with-review"' "$WORKFLOW_JSON")"
   MAX_PARALLEL="$(jq -r '.orchestration.maxParallelWorktrees // 3' "$WORKFLOW_JSON")"
   MAX_RETRIES="$(jq -r '.orchestration.maxReviewIterations // 3' "$WORKFLOW_JSON")"
@@ -53,7 +68,7 @@ BREAKER_LABELS=(INPUT FLOW)
 BREAKER_ENABLED=(true true)
 BREAKER_PROVIDERS=("$TEST_PROVIDER" "$TEST_PROVIDER")
 BREAKER_MODELS=("$TEST_MODEL" "$TEST_MODEL")
-if [[ -f "$WORKFLOW_JSON" ]] && command -v jq >/dev/null 2>&1; then
+if [[ -f "$WORKFLOW_JSON" ]]; then
   for i in "${!BREAKER_KEYS[@]}"; do
     role_config="$(jq -c --arg key "${BREAKER_KEYS[i]}" '.orchestration.roles[$key] // {}' "$WORKFLOW_JSON")"
     BREAKER_ENABLED[i]="$(jq -r '.enabled != false' <<< "$role_config")"

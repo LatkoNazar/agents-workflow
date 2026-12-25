@@ -41,3 +41,17 @@ for (const type of ['input', 'flow']) {
   }
 }
 JS
+
+ln -s "$(command -v git)" bin/git
+printf '%s\n' '{"orchestration":{"roles":{"inputBreaker":{"enabled":false}}}}' > .agents/workflow.json
+if PATH="$fixture/bin" "$BASH" .agents/scripts/afk-loop.sh sample > launch.log 2>&1; then
+  exit 1
+fi
+grep -q 'jq is required' launch.log
+if command -v jq >/dev/null; then
+  printf '%s\n' '{"orchestration":{"roles":{"flowBreaker":{"enabled":"false"}}}}' > .agents/workflow.json
+  if bash .agents/scripts/afk-loop.sh sample > launch.log 2>&1; then
+    exit 1
+  fi
+  grep -q 'Invalid workflow configuration' launch.log
+fi
