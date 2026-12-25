@@ -1175,12 +1175,15 @@ const TOPIC_PALETTE = [
 
 const STANDALONE_TOPIC_COLOR = '#7a7a85';
 
+const OPTIONAL_EVALUATORS = ['input-breaker', 'flow-breaker', 'ui-polisher'];
+const PARALLEL_EVALUATORS = new Set(['tester', ...OPTIONAL_EVALUATORS, 'reviewer']);
+
 const TRACKED_AGENT_ROLES = [
   'orchestrator',
   'explorer',
   'implementer',
   'tester',
-  'ui-polisher',
+  ...OPTIONAL_EVALUATORS,
   'reviewer',
   'merger',
   'security-auditor',
@@ -1188,7 +1191,7 @@ const TRACKED_AGENT_ROLES = [
 ];
 
 const CORE_GRAPH_ROLES = ['orchestrator', 'implementer', 'tester', 'reviewer', 'merger'];
-const OPTIONAL_GRAPH_ROLES = ['explorer', 'ui-polisher', 'security-auditor', 'web-performance-auditor'];
+const OPTIONAL_GRAPH_ROLES = ['explorer', ...OPTIONAL_EVALUATORS, 'security-auditor', 'web-performance-auditor'];
 
 const DETAILED_SUB_STAGE_DEFS = [
   { id: 'verify-gate', label: 'verify.sh Gate', parentRole: 'tester', group: 'tester-group', zeroToken: true },
@@ -1525,7 +1528,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     }
 
     const isIntraParentHandoff = Boolean(fromSub && toRole && SUB_STAGE_PARENT_MAP.get(fromSub) === toRole && rawTo === toRole);
-    const isVerifyGateFanOut = Boolean(fromSub === 'verify-gate' && (toRole === 'tester' || toRole === 'reviewer' || toRole === 'ui-polisher'));
+    const isVerifyGateFanOut = Boolean(fromSub === 'verify-gate' && PARALLEL_EVALUATORS.has(toRole));
 
     if (fromRole && !(isVerifyGateFanOut && toRole !== 'tester')) {
       observedRoles.add(fromRole);
@@ -1577,7 +1580,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
       lastTargetRole = toRole;
     }
 
-    if (isVerifyGateFanOut && (toRole === 'reviewer' || toRole === 'ui-polisher')) {
+    if (isVerifyGateFanOut && toRole !== 'tester') {
       const fanKey = `implementer->${toRole}`;
       edgeCounts.set(fanKey, (edgeCounts.get(fanKey) || 0) + 1);
       lastEdgeKey = fanKey;
@@ -1653,9 +1656,8 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
       if (st.runs === 0 && !isHandoffVerdict) {
         st.runs = 1;
       }
-      const parallelEvalRoles = new Set(['tester', 'reviewer', 'ui-polisher']);
       for (const [otherRole, otherStat] of statsMap.entries()) {
-        if (otherRole !== activeRole && otherStat.status === 'active' && !(parallelEvalRoles.has(activeRole) && parallelEvalRoles.has(otherRole))) {
+        if (otherRole !== activeRole && otherStat.status === 'active' && !(PARALLEL_EVALUATORS.has(activeRole) && PARALLEL_EVALUATORS.has(otherRole))) {
           otherStat.status = 'done';
         }
       }
@@ -1674,7 +1676,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     .map((role) => ({ ...statsMap.get(role) }));
 
   const hasExplorer = observedRoles.has('explorer');
-  const hasUiPolisher = observedRoles.has('ui-polisher');
+  const optionalEvaluators = OPTIONAL_EVALUATORS.filter(role => observedRoles.has(role));
   const hasSecurity = observedRoles.has('security-auditor');
   const hasWebPerf = observedRoles.has('web-performance-auditor');
 
@@ -1704,12 +1706,12 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
   }
   baseEdges.push({ from: 'implementer', to: 'tester', isCycle: false, label: '' });
   baseEdges.push({ from: 'implementer', to: 'reviewer', isCycle: false, label: '' });
-  if (hasUiPolisher) {
-    baseEdges.push({ from: 'implementer', to: 'ui-polisher', isCycle: false, label: '' });
+  for (const role of optionalEvaluators) {
+    baseEdges.push({ from: 'implementer', to: role, isCycle: false, label: '' });
   }
   baseEdges.push({ from: 'tester', to: 'merger', isCycle: false, label: '' });
-  if (hasUiPolisher) {
-    baseEdges.push({ from: 'ui-polisher', to: 'merger', isCycle: false, label: '' });
+  for (const role of optionalEvaluators) {
+    baseEdges.push({ from: role, to: 'merger', isCycle: false, label: '' });
   }
   baseEdges.push({ from: 'reviewer', to: 'merger', isCycle: false, label: '' });
 
@@ -1723,18 +1725,18 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
   }
 
   baseEdges.push({ from: 'tester', to: 'implementer', isCycle: true, label: 'retry' });
-  if (hasUiPolisher) {
-    baseEdges.push({ from: 'ui-polisher', to: 'implementer', isCycle: true, label: 'polish required' });
+  for (const role of optionalEvaluators) {
+    baseEdges.push({ from: role, to: 'implementer', isCycle: true, label: role === 'ui-polisher' ? 'polish required' : 'retry' });
   }
   baseEdges.push({ from: 'reviewer', to: 'implementer', isCycle: true, label: 'changes requested' });
 
-  const suppressedSerialEdges = new Set(['tester->reviewer', 'tester->ui-polisher', 'ui-polisher->reviewer']);
   const edgeKeySet = new Set(baseEdges.map((e) => `${e.from}->${e.to}`));
   for (const [edgeKey] of edgeCounts.entries()) {
-    if (edgeKeySet.has(edgeKey) || suppressedSerialEdges.has(edgeKey)) {
+    if (edgeKeySet.has(edgeKey)) {
       continue;
     }
     const [from, to] = edgeKey.split('->');
+    if (PARALLEL_EVALUATORS.has(from) && PARALLEL_EVALUATORS.has(to)) continue;
     if (graphNodeSet.has(from) && graphNodeSet.has(to)) {
       const fromIdx = TRACKED_AGENT_ROLES.indexOf(from);
       const toIdx = TRACKED_AGENT_ROLES.indexOf(to);
@@ -1754,7 +1756,7 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     const toNode = statsMap.get(edge.to);
     let count = edgeCounts.get(key) || 0;
     if (count === 0 && !edge.isCycle) {
-      if (edge.from === 'implementer' && (edge.to === 'tester' || edge.to === 'reviewer' || edge.to === 'ui-polisher')) {
+      if (edge.from === 'implementer' && PARALLEL_EVALUATORS.has(edge.to)) {
         count = subEdgeCounts.get(`verify-gate->${edge.to}`) || (toNode && toNode.status !== 'pending' ? 1 : 0);
       } else if (edge.to === 'merger' && toNode && toNode.status !== 'pending' && fromNode && fromNode.status === 'done') {
         count = 1;
@@ -1772,7 +1774,6 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
   const reviewerParent = statsMap.get('reviewer') || createEmptyStat('reviewer');
   const explicitVerifyGate = explicitSubStages.has('verify-gate') ? subStatsMap.get('verify-gate') : null;
   const testerRetryCount = edgeCounts.get('tester->implementer') || 0;
-  const polisherRetryCount = edgeCounts.get('ui-polisher->implementer') || 0;
   const reviewerRetryCount = edgeCounts.get('reviewer->implementer') || 0;
 
   const deriveSubNode = (def) => {
@@ -1851,8 +1852,8 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
   for (const def of DETAILED_SUB_STAGE_DEFS) {
     detailedNodes.push(deriveSubNode(def));
   }
-  if (hasUiPolisher) {
-    pushMacroNode('ui-polisher');
+  for (const role of optionalEvaluators) {
+    pushMacroNode(role);
   }
   pushMacroNode('merger');
   if (hasSecurity) {
@@ -1985,36 +1986,37 @@ function buildTicketAgentAnalytics(events, ticket, defaultSmartZoneLimit = 10000
     active: liveUiToMergerCount > 0 && mergerNode.status === 'active',
   });
 
-  if (hasUiPolisher) {
-    const polisherNode = detailedNodeMap.get('ui-polisher');
-    const vgToPolisherCount = subEdgeCounts.get('verify-gate->ui-polisher')
-      || edgeCounts.get('implementer->ui-polisher')
-      || (polisherNode.status !== 'pending' ? 1 : 0);
+  for (const role of optionalEvaluators) {
+    const retryCount = edgeCounts.get(role + '->implementer') || 0;
+    const evaluatorNode = detailedNodeMap.get(role);
+    const gateCount = subEdgeCounts.get('verify-gate->' + role)
+      || edgeCounts.get('implementer->' + role)
+      || (evaluatorNode.status !== 'pending' ? 1 : 0);
     detailedEdges.push({
       from: 'verify-gate',
-      to: 'ui-polisher',
+      to: role,
       isCycle: false,
       label: '',
-      count: vgToPolisherCount,
-      active: vgToPolisherCount > 0 && polisherNode.status === 'active',
+      count: gateCount,
+      active: gateCount > 0 && evaluatorNode.status === 'active',
     });
-    const polisherToMergerCount = edgeCounts.get('ui-polisher->merger')
-      || (mergerNode.status !== 'pending' && polisherNode.status === 'done' ? 1 : 0);
+    const mergerCount = edgeCounts.get(role + '->merger')
+      || (mergerNode.status !== 'pending' && evaluatorNode.status === 'done' ? 1 : 0);
     detailedEdges.push({
-      from: 'ui-polisher',
+      from: role,
       to: 'merger',
       isCycle: false,
       label: '',
-      count: polisherToMergerCount,
-      active: polisherToMergerCount > 0 && mergerNode.status === 'active',
+      count: mergerCount,
+      active: mergerCount > 0 && mergerNode.status === 'active',
     });
     detailedEdges.push({
-      from: 'ui-polisher',
+      from: role,
       to: 'implementer',
       isCycle: true,
-      label: 'polish required',
-      count: polisherRetryCount,
-      active: lastEdgeKey === 'ui-polisher->implementer' || (polisherRetryCount > 0 && implNode.status === 'active'),
+      label: role === 'ui-polisher' ? 'polish required' : 'retry',
+      count: retryCount,
+      active: lastEdgeKey === role + '->implementer' || (retryCount > 0 && implNode.status === 'active'),
     });
   }
 
@@ -3634,7 +3636,7 @@ function renderDashboardHtml() {
     .role-badge.orchestrator { color: #d4d4dc; border-color: rgba(212, 212, 220, 0.25); background: rgba(212, 212, 220, 0.08); }
     .role-badge.explorer { color: #7cc4d4; border-color: rgba(124, 196, 212, 0.3); background: rgba(124, 196, 212, 0.09); }
     .role-badge.implementer { color: var(--accent); border-color: rgba(163, 213, 245, 0.3); background: rgba(163, 213, 245, 0.09); }
-    .role-badge.tester { color: var(--syn-mint); border-color: rgba(126, 200, 160, 0.3); background: rgba(126, 200, 160, 0.09); }
+    .role-badge.input-breaker, .role-badge.flow-breaker, .role-badge.tester { color: var(--syn-mint); border-color: rgba(126, 200, 160, 0.3); background: rgba(126, 200, 160, 0.09); }
     .role-badge.ui-polisher { color: #f0a8c8; border-color: rgba(240, 168, 200, 0.32); background: rgba(240, 168, 200, 0.1); }
     .role-badge.reviewer { color: var(--syn-lilac); border-color: rgba(183, 156, 247, 0.3); background: rgba(183, 156, 247, 0.09); }
     .role-badge.merger { color: var(--syn-amber); border-color: rgba(229, 169, 114, 0.3); background: rgba(229, 169, 114, 0.09); }
@@ -4959,6 +4961,7 @@ function renderDashboardHtml() {
   </div>
 
   <script>
+    const optionalEvaluators = ${JSON.stringify(OPTIONAL_EVALUATORS)};
     const LAYOUT_STORAGE_KEY = 'aw_dashboard_layout_v5';
     const PHASE_STEPS = ['worktree-up', 'implementer', 'tester', 'reviewer', 'merger', 'done'];
 
@@ -6218,7 +6221,7 @@ function renderDashboardHtml() {
       if (p === 'orchestrator') return '#d4d4dc';
       if (p === 'explorer') return '#7cc4d4';
       if (p === 'implementer') return '#a3d5f5';
-      if (p === 'tester' || p === 'commit' || p === 'done') return '#7ec8a0';
+      if (p === 'tester' || p === 'input-breaker' || p === 'flow-breaker' || p === 'commit' || p === 'done') return '#7ec8a0';
       if (p === 'ui-polisher') return '#f0a8c8';
       if (p === 'reviewer') return '#b79cf7';
       if (p === 'merger') return '#e5a972';
@@ -6415,7 +6418,7 @@ function renderDashboardHtml() {
           '<polyline points="3,-4 7,0 3,4" fill="none" stroke="' + stroke + '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>' +
           '<line x1="1.2" y1="-5" x2="-1.2" y2="5" stroke="' + stroke + '" stroke-width="1.5" stroke-linecap="round"/>';
       }
-      if (r === 'tester') {
+      if (r === 'tester' || r === 'input-breaker' || r === 'flow-breaker') {
         return '<polyline points="-5.5,0.5 -1.8,4.2 5.8,-4.2" fill="none" stroke="' + stroke + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
       }
       if (r === 'ui-polisher') {
@@ -6472,9 +6475,9 @@ function renderDashboardHtml() {
       const pos = new Map();
       const ids = new Set(graphNodes.map((n) => n.id));
       const hasExplorer = ids.has('explorer');
-      const hasUiPolisher = ids.has('ui-polisher');
+      const evaluators = optionalEvaluators.filter(role => ids.has(role));
       const ox = hasExplorer ? 128 : 0;
-      const midY = hasUiPolisher ? 196 : 166;
+      const midY = evaluators.length ? 140 + evaluators.length * 56 : 166;
 
       pos.set('orchestrator', { cx: 70, cy: midY });
       if (hasExplorer) {
@@ -6485,19 +6488,14 @@ function renderDashboardHtml() {
       const mergerX = evalX + 168;
 
       pos.set('implementer', { cx: implX, cy: midY });
-      if (hasUiPolisher) {
-        pos.set('tester', { cx: evalX, cy: 84 });
-        pos.set('ui-polisher', { cx: evalX, cy: 196 });
-        pos.set('reviewer', { cx: evalX, cy: 308 });
-      } else {
-        pos.set('tester', { cx: evalX, cy: 96 });
-        pos.set('reviewer', { cx: evalX, cy: 236 });
-      }
+      ['tester', ...evaluators, 'reviewer'].forEach((role, index) => {
+        pos.set(role, { cx: evalX, cy: evaluators.length ? 84 + index * 112 : 96 + index * 140 });
+      });
       pos.set('merger', { cx: mergerX, cy: midY });
 
       const extraRoles = graphNodes.filter((n) => !pos.has(n.id));
       extraRoles.forEach((n, idx) => {
-        pos.set(n.id, { cx: implX + idx * 140, cy: hasUiPolisher ? 404 : 336 });
+        pos.set(n.id, { cx: implX + idx * 140, cy: midY * 2 + 12 });
       });
 
       let minX = Infinity;
@@ -6520,9 +6518,9 @@ function renderDashboardHtml() {
       const pos = new Map();
       const ids = new Set(graphNodes.map((n) => n.id));
       const hasExplorer = ids.has('explorer');
-      const hasUiPolisher = ids.has('ui-polisher');
+      const evaluators = optionalEvaluators.filter(role => ids.has(role));
       const ox = hasExplorer ? 132 : 0;
-      const midY = hasUiPolisher ? 304 : 258;
+      const midY = 258 + evaluators.length * 48;
 
       pos.set('orchestrator', { cx: 72, cy: midY });
       if (hasExplorer) {
@@ -6535,11 +6533,11 @@ function renderDashboardHtml() {
       pos.set('live-ui', { cx: 692 + ox, cy: 96 });
       pos.set('prove-it', { cx: 610 + ox, cy: 194 });
 
-      if (hasUiPolisher) {
-        pos.set('ui-polisher', { cx: 610 + ox, cy: 304 });
-      }
+      evaluators.forEach((role, index) => {
+        pos.set(role, { cx: 610 + ox, cy: 304 + index * 96 });
+      });
 
-      const revBaseY = hasUiPolisher ? 380 : 284;
+      const revBaseY = 284 + evaluators.length * 96;
       pos.set('rev-spec', { cx: 610 + ox, cy: revBaseY + 62 });
       pos.set('rev-arch', { cx: 610 + ox, cy: revBaseY + 166 });
       pos.set('merger', { cx: 882 + ox, cy: midY });
@@ -6693,7 +6691,7 @@ function renderDashboardHtml() {
           pathD = 'M ' + sx + ' ' + sy + ' C ' + (p1.cx - 48) + ' ' + (p1.cy + 38) + ', ' + (ex + 34) + ' ' + ey + ', ' + ex + ' ' + ey;
           pillX = (p1.cx + p2.cx) / 2 + 12;
           pillY = p2.cy - 34;
-        } else if (isDetailed && edge.from === 'verify-gate' && (edge.to === 'blast-radius' || edge.to === 'ui-polisher' || edge.to === 'rev-spec' || edge.to === 'rev-arch')) {
+        } else if (isDetailed && edge.from === 'verify-gate' && (edge.to === 'blast-radius' || optionalEvaluators.includes(edge.to) || edge.to === 'rev-spec' || edge.to === 'rev-arch')) {
           const sx = p1.cx + R_OUTER + 2;
           const sy = p1.cy;
           const ex = p2.cx - R_OUTER - 5;
@@ -6702,7 +6700,7 @@ function renderDashboardHtml() {
           pathD = 'M ' + sx + ' ' + sy + ' C ' + mx + ' ' + sy + ', ' + mx + ' ' + ey + ', ' + ex + ' ' + ey;
           pillX = mx;
           pillY = (sy + ey) / 2;
-        } else if (isDetailed && (edge.from === 'live-ui' || edge.from === 'ui-polisher' || edge.from === 'rev-spec' || edge.from === 'rev-arch') && edge.to === 'merger') {
+        } else if (isDetailed && (edge.from === 'live-ui' || optionalEvaluators.includes(edge.from) || edge.from === 'rev-spec' || edge.from === 'rev-arch') && edge.to === 'merger') {
           const sx = p1.cx + R_OUTER + 2;
           const sy = p1.cy;
           const ex = p2.cx - R_OUTER - 5;
@@ -6732,7 +6730,7 @@ function renderDashboardHtml() {
           pathD = 'M ' + sx + ' ' + sy + ' C ' + (sx - 12) + ' ' + archY + ', ' + (ex + 12) + ' ' + archY + ', ' + ex + ' ' + ey;
           pillX = (sx + ex) / 2;
           pillY = archY + 10;
-        } else if (isDetailed && edge.isCycle && edge.from === 'ui-polisher' && edge.to === 'implementer') {
+        } else if (isDetailed && edge.isCycle && optionalEvaluators.includes(edge.from) && edge.to === 'implementer') {
           const sx = p1.cx - R_OUTER - 2;
           const sy = p1.cy + 10;
           const ex = p2.cx + 16;
@@ -6753,7 +6751,7 @@ function renderDashboardHtml() {
           pathD = 'M ' + sx + ' ' + sy + ' C ' + c1x + ' ' + c1y + ', ' + c2x + ' ' + c2y + ', ' + ex + ' ' + ey;
           pillX = (sx + ex) / 2 - 40;
           pillY = sy + 4;
-        } else if (!isDetailed && edge.from === 'implementer' && (edge.to === 'tester' || edge.to === 'ui-polisher' || edge.to === 'reviewer')) {
+        } else if (!isDetailed && edge.from === 'implementer' && (edge.to === 'tester' || optionalEvaluators.includes(edge.to) || edge.to === 'reviewer')) {
           const sx = p1.cx + R_OUTER + 2;
           const sy = p1.cy;
           const ex = p2.cx - R_OUTER - 5;
@@ -6762,7 +6760,7 @@ function renderDashboardHtml() {
           pathD = 'M ' + sx + ' ' + sy + ' C ' + mx + ' ' + sy + ', ' + mx + ' ' + ey + ', ' + ex + ' ' + ey;
           pillX = mx;
           pillY = (sy + ey) / 2;
-        } else if (!isDetailed && (edge.from === 'tester' || edge.from === 'ui-polisher' || edge.from === 'reviewer') && edge.to === 'merger') {
+        } else if (!isDetailed && (edge.from === 'tester' || optionalEvaluators.includes(edge.from) || edge.from === 'reviewer') && edge.to === 'merger') {
           const sx = p1.cx + R_OUTER + 2;
           const sy = p1.cy;
           const ex = p2.cx - R_OUTER - 5;
@@ -6780,7 +6778,7 @@ function renderDashboardHtml() {
           pathD = 'M ' + sx + ' ' + sy + ' C ' + (sx - 44) + ' ' + archY + ', ' + (ex - 10) + ' ' + archY + ', ' + ex + ' ' + ey;
           pillX = (sx + ex) / 2 - 10;
           pillY = archY + 12;
-        } else if (edge.isCycle && edge.from === 'ui-polisher' && edge.to === 'implementer') {
+        } else if (edge.isCycle && optionalEvaluators.includes(edge.from) && edge.to === 'implementer') {
           const sx = p1.cx - R_OUTER - 2;
           const sy = p1.cy - 10;
           const ex = p2.cx + 16;

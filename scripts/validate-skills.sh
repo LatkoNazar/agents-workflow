@@ -88,4 +88,5 @@ if [[ "$HAS_ERRORS" == "true" ]]; then
 fi
 
 echo ""
+bash "$ROOT_DIR/scripts/validate-breakers.sh" "$NODE_BIN"
 echo "All $SKILL_COUNT skills, $RULE_COUNT rules, $SH_COUNT .sh, $PY_COUNT .py, and $MJS_COUNT .mjs scripts validated successfully!"
