@@ -21,12 +21,16 @@ if [[ -f "$WORKFLOW_JSON" ]]; then
     length == 1 and (.[0] | type == "object"
       and (.orchestration | optional_object)
       and (.orchestration.roles | optional_object)
-      and all(.orchestration.roles | .inputBreaker, .flowBreaker;
+      and (.orchestration.maxParallelEvaluators | . == null or (type == "number" and . >= 1 and floor == .))
+      and (.orchestration.mergeStrategy | . == null or . == "pr" or . == "auto-merge")
+      and all(.orchestration.roles | .inputBreaker, .flowBreaker, .concurrencyBreaker, .recoveryBreaker, .migrationBreaker, .environmentBreaker;
         optional_object and (. == null or (has("enabled") | not) or (.enabled | type == "boolean"))))
   ' "$WORKFLOW_JSON" >/dev/null; then
-    echo "Invalid workflow configuration in $WORKFLOW_JSON. Expected one JSON object with boolean breaker enabled flags when specified." >&2
+    echo "Invalid workflow configuration in $WORKFLOW_JSON. Check breaker flags, mergeStrategy and maxParallelEvaluators." >&2
     exit 1
   fi
+  MAX_EVALUATORS="$(jq -r '.orchestration.maxParallelEvaluators // 2' "$WORKFLOW_JSON")"
+  MERGE_STRATEGY="$(jq -r '.orchestration.mergeStrategy // "auto-merge"' "$WORKFLOW_JSON")"
   DEFAULT_MODE="$(jq -r '.orchestration.defaultTemplate // "sequential-with-review"' "$WORKFLOW_JSON")"
   MAX_PARALLEL="$(jq -r '.orchestration.maxParallelWorktrees // 3' "$WORKFLOW_JSON")"
   MAX_RETRIES="$(jq -r '.orchestration.maxReviewIterations // 3' "$WORKFLOW_JSON")"
@@ -44,6 +48,8 @@ if [[ -f "$WORKFLOW_JSON" ]]; then
   MERGE_PROVIDER="$(jq -r '.orchestration.roles.merger.provider // "claude"' "$WORKFLOW_JSON")"
   MERGE_MODEL="$(jq -r '.orchestration.roles.merger.model // "claude-sonnet-4-6"' "$WORKFLOW_JSON")"
 else
+  MAX_EVALUATORS=2
+  MERGE_STRATEGY=auto-merge
   DEFAULT_MODE="sequential-with-review"
   MAX_PARALLEL=3
   MAX_RETRIES=3
@@ -62,20 +68,20 @@ else
   MERGE_MODEL="claude-sonnet-4-6"
 fi
 
-BREAKER_ROLES=(input-breaker flow-breaker)
-BREAKER_KEYS=(inputBreaker flowBreaker)
-BREAKER_LABELS=(INPUT FLOW)
-BREAKER_ENABLED=(true true)
-BREAKER_PROVIDERS=("$TEST_PROVIDER" "$TEST_PROVIDER")
-BREAKER_MODELS=("$TEST_MODEL" "$TEST_MODEL")
-if [[ -f "$WORKFLOW_JSON" ]]; then
-  for i in "${!BREAKER_KEYS[@]}"; do
+BREAKER_ROLES=(input-breaker flow-breaker concurrency-breaker recovery-breaker migration-breaker environment-breaker)
+BREAKER_KEYS=(inputBreaker flowBreaker concurrencyBreaker recoveryBreaker migrationBreaker environmentBreaker)
+BREAKER_LABELS=(INPUT FLOW CONCURRENCY RECOVERY MIGRATION ENVIRONMENT)
+for i in "${!BREAKER_KEYS[@]}"; do
+  BREAKER_ENABLED[i]=true
+  BREAKER_PROVIDERS[i]="$TEST_PROVIDER"
+  BREAKER_MODELS[i]="$TEST_MODEL"
+  if [[ -f "$WORKFLOW_JSON" ]]; then
     role_config="$(jq -c --arg key "${BREAKER_KEYS[i]}" '.orchestration.roles[$key] // {}' "$WORKFLOW_JSON")"
     BREAKER_ENABLED[i]="$(jq -r '.enabled != false' <<< "$role_config")"
     BREAKER_PROVIDERS[i]="$(jq -r --arg fallback "$TEST_PROVIDER" '.provider // $fallback' <<< "$role_config")"
     BREAKER_MODELS[i]="$(jq -r --arg fallback "$TEST_MODEL" '.model // $fallback' <<< "$role_config")"
-  done
-fi
+  fi
+done
 
 MODE="${MODE:-$DEFAULT_MODE}"
 if [[ -n "$TARGET_TICKET" && "$TARGET_TICKET" != "--all" ]]; then
@@ -270,8 +276,8 @@ run_agent_in_dir() {
       claude)
         if command -v jq >/dev/null 2>&1; then
           local json_out
-          json_out="$(claude -p "$prompt" --model "$model" --output-format json --dangerously-skip-permissions 2>/dev/null)" || [[ "$role_label" != *-breaker ]] || return 1
-          if [[ -n "$json_out" ]] && echo "$json_out" | jq -e . >/dev/null 2>&1; then
+          json_out="$(claude -p "$prompt" --model "$model" --output-format json --dangerously-skip-permissions 2>/dev/null)" || return $?
+          if [[ -n "$json_out" ]] && echo "$json_out" | jq -e '.is_error != true' >/dev/null 2>&1; then
             local result_text input_tok cache_read cache_create total_ctx used_k limit_k
             result_text="$(echo "$json_out" | jq -r '.result // empty')"
             input_tok="$(echo "$json_out" | jq -r '.usage.input_tokens // 0')"
@@ -291,6 +297,7 @@ run_agent_in_dir() {
             echo "$result_text"
             return 0
           fi
+          return 1
         fi
         claude -p "$prompt" --model "$model" --dangerously-skip-permissions
         ;;
@@ -298,7 +305,7 @@ run_agent_in_dir() {
         local codex_args=(exec --model "$model" --dangerously-bypass-approvals-and-sandbox)
         if command -v jq >/dev/null 2>&1; then
           local jsonl_out parsed_out total_ctx used_k limit_k
-          jsonl_out="$(codex "${codex_args[@]}" --json "$prompt" 2>/dev/null)" || [[ "$role_label" != *-breaker ]] || return 1
+          jsonl_out="$(codex "${codex_args[@]}" --json "$prompt" 2>/dev/null)" || return $?
           if [[ -n "$jsonl_out" ]]; then
             parsed_out="$(printf '%s\n' "$jsonl_out" | jq -R -s '
               split("\n")
@@ -358,6 +365,7 @@ run_agent_in_dir() {
               fi
             fi
           fi
+          return 1
         fi
         codex "${codex_args[@]}" "$prompt"
         ;;
@@ -408,6 +416,13 @@ find_unblocked_afk_tickets() {
       fi
     fi
   done
+}
+
+candidate_matches() {
+  local dir="$1" id="$2" sha="$3"
+  [[ "$(git -C "$dir" branch --show-current)" == "feat/$id" &&
+     "$(git -C "$dir" rev-parse HEAD)" == "$sha" ]] &&
+    git -C "$dir" diff --quiet HEAD --
 }
 
 execute_ticket_in_worktree() {
@@ -468,7 +483,7 @@ EOF
 )"
     local impl_start impl_elapsed impl_output
     impl_start="$(date +%s)"
-    impl_output="$(run_agent_in_dir "$wt_dir" "$IMPL_PROVIDER" "$IMPL_MODEL" "$impl_prompt" "implementer" "$tokens_file" || true)"
+    impl_output="$(run_agent_in_dir "$wt_dir" "$IMPL_PROVIDER" "$IMPL_MODEL" "$impl_prompt" "implementer" "$tokens_file")" || return 1
     impl_elapsed=$(( $(date +%s) - impl_start ))
     read_tokens_file "$tokens_file"
     printf '%s\n' "$impl_output"
@@ -477,13 +492,21 @@ EOF
     FROM_AGENT="implementer" TO_AGENT="verify-gate" DURATION_SEC="$impl_elapsed" VERDICT="HANDOFF" \
       write_runtime_state "$ticket_id" "implementer" "$attempt" "$LAST_CONTEXT_TOKENS" "Implementer handed off to deterministic verify-gate" ""
 
+    local candidate base
+    candidate="$(git -C "$wt_dir" rev-parse HEAD)"
+    base="$(git -C "$wt_dir" rev-parse "refs/heads/$BASE_BRANCH")"
+    if ! candidate_matches "$wt_dir" "$ticket_id" "$candidate" || git -C "$wt_dir" merge-base --is-ancestor "$candidate" "$base"; then
+      echo "Expected a clean committed candidate on feat/$ticket_id ahead of $BASE_BRANCH" >&2
+      return 1
+    fi
     local gate_start gate_elapsed gate_output gate_tail gate_status
     gate_start="$(date +%s)"
     gate_status=0
     if [[ -x "$wt_dir/.agents/scripts/verify.sh" ]]; then
       gate_output="$( (cd "$wt_dir" && ./.agents/scripts/verify.sh --affected) 2>&1 )" || gate_status=$?
     else
-      gate_output="verify.sh not found in worktree; skipping deterministic gate"
+      echo "Missing executable verify.sh in $wt_dir; retaining worktree" >&2
+      return 1
     fi
     gate_elapsed=$(( $(date +%s) - gate_start ))
     gate_tail="$(printf '%s' "$gate_output" | tail -n 20)"
@@ -553,192 +576,100 @@ Inspect git diff ${BASE_BRANCH}...HEAD for all UI changes, capture or reuse 3-vi
 EOF
 )"
 
-    local eval_tmp_dir="$RUNTIME_DIR/.${ticket_id}.eval.$$"
-    mkdir -p "$eval_tmp_dir"
-
-    echo "--> [$ticket_id] Launching parallel read-only evaluators..."
-    FROM_AGENT="verify-gate" TO_AGENT="tester" DURATION_SEC="$gate_elapsed" VERDICT="PASSED" \
-      write_runtime_state "$ticket_id" "tester" "$attempt" 0 "Deterministic verify.sh --affected passed; launching Smart Tester ($TEST_PROVIDER / $TEST_MODEL) in parallel" "$gate_tail"
-    FROM_AGENT="verify-gate" TO_AGENT="reviewer" DURATION_SEC=0 VERDICT="PASSED" \
-      write_runtime_state "$ticket_id" "reviewer" "$attempt" 0 "Deterministic verify.sh --affected passed; launching Clean-Context Reviewer ($REV_PROVIDER / $REV_MODEL) in parallel" "$gate_tail"
-    if [[ "$run_ui_polisher" == "true" ]]; then
-      FROM_AGENT="verify-gate" TO_AGENT="ui-polisher" DURATION_SEC=0 VERDICT="PASSED" \
-        write_runtime_state "$ticket_id" "ui-polisher" "$attempt" 0 "Deterministic verify.sh --affected passed; launching UI Polisher ($UI_POLISHER_PROVIDER / $UI_POLISHER_MODEL) in parallel" "$gate_tail"
+    local eval_tmp_dir selector selected="" i role label prompt
+    eval_tmp_dir="$(mktemp -d "$RUNTIME_DIR/.${ticket_id}.eval.XXXXXXXX")"
+    selector="$REPO_ROOT/.agents/scripts/select-breakers.sh"
+    local -a roles=(tester reviewer) providers=("$TEST_PROVIDER" "$REV_PROVIDER") models=("$TEST_MODEL" "$REV_MODEL")
+    local -a prompts=("$test_prompt" "$rev_prompt") keys=(TEST_VERDICT REVIEW_DECISION) success=(PASSED APPROVED)
+    local -a failures=(FAILED CHANGES_REQUESTED) labels=(TESTER REVIEWER)
+    if [[ "$run_ui_polisher" == true ]]; then
+      roles+=(ui-polisher)
+      providers+=("$UI_POLISHER_PROVIDER")
+      models+=("$UI_POLISHER_MODEL")
+      prompts+=("$polish_prompt")
+      keys+=(POLISH_VERDICT)
+      labels+=("UI POLISHER")
+      success+=(APPROVED)
+      failures+=(POLISH_REQUIRED)
     fi
 
-    local pid_tester pid_reviewer pid_polisher=""
-    (
-      local s
-      s="$(date +%s)"
-      run_agent_in_dir "$wt_dir" "$TEST_PROVIDER" "$TEST_MODEL" "$test_prompt" "tester" "$eval_tmp_dir/tester.tokens" > "$eval_tmp_dir/tester.out" || true
-      printf '%s\n' "$(( $(date +%s) - s ))" > "$eval_tmp_dir/tester.dur"
-    ) &
-    pid_tester="$!"
-
-    (
-      local s
-      s="$(date +%s)"
-      run_agent_in_dir "$wt_dir" "$REV_PROVIDER" "$REV_MODEL" "$rev_prompt" "reviewer" "$eval_tmp_dir/reviewer.tokens" > "$eval_tmp_dir/reviewer.out" || true
-      printf '%s\n' "$(( $(date +%s) - s ))" > "$eval_tmp_dir/reviewer.dur"
-    ) &
-    pid_reviewer="$!"
-
-    if [[ "$run_ui_polisher" == "true" ]]; then
-      (
-        local s
-        s="$(date +%s)"
-        run_agent_in_dir "$wt_dir" "$UI_POLISHER_PROVIDER" "$UI_POLISHER_MODEL" "$polish_prompt" "ui-polisher" "$eval_tmp_dir/polisher.tokens" > "$eval_tmp_dir/polisher.out" || true
-        printf '%s\n' "$(( $(date +%s) - s ))" > "$eval_tmp_dir/polisher.dur"
-      ) &
-      pid_polisher="$!"
+    if [[ -f "$selector" ]]; then
+      selected="$(cd "$wt_dir" && bash "$selector" "$base" "$candidate")" || return 1
     fi
-
-    local i role label prompt
-    local -a breaker_pids=()
     for i in "${!BREAKER_ROLES[@]}"; do
       role="${BREAKER_ROLES[i]}"
       label="${BREAKER_LABELS[i]}"
       [[ "${BREAKER_ENABLED[i]}" == true && -f "$REPO_ROOT/.agents/agents/$role.md" ]] || continue
+      if (( i >= 2 )); then
+        [[ -f "$selector" ]] || { echo "Missing $selector" >&2; return 1; }
+        grep -Fxq "$role" <<< "$selected" || continue
+      fi
       prompt="You are the read-only $role evaluator for ticket $ticket_id.
-Inspect git diff ${BASE_BRANCH}...HEAD. Follow .agents/agents/$role.md:
+Inspect git diff $base...$candidate. Follow .agents/agents/$role.md:
 $(cat "$REPO_ROOT/.agents/agents/$role.md")
 Return exactly one standalone verdict line: ${label}_VERDICT: PASSED or ${label}_VERDICT: FAILED. Put evidence on separate lines."
-      FROM_AGENT="verify-gate" TO_AGENT="$role" DURATION_SEC=0 VERDICT="PASSED" \
-        write_runtime_state "$ticket_id" "$role" "$attempt" 0 "Launching $role in parallel" "$gate_tail"
-      (
-        local start status=0
-        start="$(date +%s)"
-        run_agent_in_dir "$wt_dir" "${BREAKER_PROVIDERS[i]}" "${BREAKER_MODELS[i]}" "$prompt" "$role" "$eval_tmp_dir/$role.tokens" > "$eval_tmp_dir/$role.out" || status=$?
-        printf '%s\n' "$(( $(date +%s) - start ))" > "$eval_tmp_dir/$role.dur"
-        exit "$status"
-      ) &
-      breaker_pids[i]=$!
+      roles+=("$role")
+      providers+=("${BREAKER_PROVIDERS[i]}")
+      models+=("${BREAKER_MODELS[i]}")
+      prompts+=("$prompt")
+      keys+=("${label}_VERDICT")
+      labels+=("$label BREAKER")
+      success+=(PASSED)
+      failures+=(FAILED)
     done
 
-    wait "$pid_tester" || true
-    wait "$pid_reviewer" || true
-    if [[ -n "$pid_polisher" ]]; then
-      wait "$pid_polisher" || true
-    fi
-
-    local test_output test_elapsed test_tokens test_tail
-    test_output="$(cat "$eval_tmp_dir/tester.out" 2>/dev/null || true)"
-    test_elapsed="$(cat "$eval_tmp_dir/tester.dur" 2>/dev/null || echo 0)"
-    test_tokens="$(cat "$eval_tmp_dir/tester.tokens" 2>/dev/null || echo 0)"
-    test_tail="$(printf '%s' "$test_output" | tail -n 20)"
-    printf '%s\n' "$test_output"
-
-    local review_output rev_elapsed rev_tokens review_tail
-    review_output="$(cat "$eval_tmp_dir/reviewer.out" 2>/dev/null || true)"
-    rev_elapsed="$(cat "$eval_tmp_dir/reviewer.dur" 2>/dev/null || echo 0)"
-    rev_tokens="$(cat "$eval_tmp_dir/reviewer.tokens" 2>/dev/null || echo 0)"
-    review_tail="$(printf '%s' "$review_output" | tail -n 20)"
-    printf '%s\n' "$review_output"
-
-    local polish_output="" polish_elapsed=0 polish_tokens=0 polish_tail=""
-    if [[ "$run_ui_polisher" == "true" ]]; then
-      polish_output="$(cat "$eval_tmp_dir/polisher.out" 2>/dev/null || true)"
-      polish_elapsed="$(cat "$eval_tmp_dir/polisher.dur" 2>/dev/null || echo 0)"
-      polish_tokens="$(cat "$eval_tmp_dir/polisher.tokens" 2>/dev/null || echo 0)"
-      polish_tail="$(printf '%s' "$polish_output" | tail -n 20)"
-      printf '%s\n' "$polish_output"
-    fi
-
-    local breaker_output breaker_elapsed breaker_tokens breaker_status breaker_feedback="" breaker_peak=0
-    for i in "${!breaker_pids[@]}"; do
-      role="${BREAKER_ROLES[i]}"
-      label="${BREAKER_LABELS[i]}"
-      breaker_status=0
-      wait "${breaker_pids[i]}" || breaker_status=$?
-      breaker_output="$(cat "$eval_tmp_dir/$role.out" 2>/dev/null || true)"
-      breaker_elapsed="$(cat "$eval_tmp_dir/$role.dur" 2>/dev/null || echo 0)"
-      breaker_tokens="$(cat "$eval_tmp_dir/$role.tokens" 2>/dev/null || echo 0)"
-      if (( breaker_tokens > breaker_peak )); then
-        breaker_peak="$breaker_tokens"
-      fi
-      printf '%s\n' "$breaker_output"
-      if [[ "$breaker_status" == 0 && "$(grep -F "${label}_VERDICT:" <<< "$breaker_output")" == "${label}_VERDICT: PASSED" ]]; then
-        FROM_AGENT="$role" TO_AGENT="merger" DURATION_SEC="$breaker_elapsed" VERDICT="PASSED" \
-          write_runtime_state "$ticket_id" "$role" "$attempt" "$breaker_tokens" "$role passed" "$(tail -n 20 <<< "$breaker_output")"
-      else
-        FROM_AGENT="$role" TO_AGENT="implementer" DURATION_SEC="$breaker_elapsed" VERDICT="FAILED" \
-          write_runtime_state "$ticket_id" "$role" "$attempt" "$breaker_tokens" "$role failed or missing valid verdict (exit $breaker_status)" "$(tail -n 20 <<< "$breaker_output")"
-        breaker_feedback+="=== $label BREAKER FEEDBACK ===
-$role failed or missing valid verdict (exit $breaker_status)
-$breaker_output
+    feedback=""
+    LAST_CONTEXT_TOKENS=0
+    local batch end status elapsed tokens output key verdict next
+    local -a pids
+    for ((batch=0; batch<${#roles[@]}; batch+=MAX_EVALUATORS)); do
+      end=$((batch + MAX_EVALUATORS))
+      if (( end > ${#roles[@]} )); then end=${#roles[@]}; fi
+      for ((i=batch; i<end; ++i)); do
+        role="${roles[i]}"
+        FROM_AGENT="verify-gate" TO_AGENT="$role" DURATION_SEC="$gate_elapsed" VERDICT="PASSED"           write_runtime_state "$ticket_id" "$role" "$attempt" 0 "Launching $role for $candidate" "$gate_tail"
+        (
+          local start status=0
+          start="$(date +%s)"
+          run_agent_in_dir "$wt_dir" "${providers[i]}" "${models[i]}" "${prompts[i]}
+Place the verdict alone on its own line exactly once." "$role" "$eval_tmp_dir/$role.tokens" > "$eval_tmp_dir/$role.out" || status=$?
+          printf '%s\n' "$(( $(date +%s) - start ))" > "$eval_tmp_dir/$role.dur"
+          exit "$status"
+        ) &
+        pids[i]=$!
+      done
+      for ((i=batch; i<end; ++i)); do
+        role="${roles[i]}"
+        key="${keys[i]}"
+        status=0
+        wait "${pids[i]}" || status=$?
+        output="$(cat "$eval_tmp_dir/$role.out" 2>/dev/null || true)"
+        elapsed="$(cat "$eval_tmp_dir/$role.dur" 2>/dev/null || echo 0)"
+        tokens="$(cat "$eval_tmp_dir/$role.tokens" 2>/dev/null || echo 0)"
+        if (( tokens > LAST_CONTEXT_TOKENS )); then LAST_CONTEXT_TOKENS="$tokens"; fi
+        printf '%s\n' "$output"
+        if [[ "$status" == 0 && "$(grep -F "$key:" <<< "$output")" == "$key: ${success[i]}" ]]; then
+          verdict="${success[i]}"
+          next=merger
+        else
+          verdict="${failures[i]}"
+          next=implementer
+          feedback+="=== ${labels[i]} FEEDBACK ===
+$role failed or missing valid verdict (exit $status)
+$output
 
 "
-      fi
+        fi
+        FROM_AGENT="$role" TO_AGENT="$next" DURATION_SEC="$elapsed" VERDICT="$verdict"           write_runtime_state "$ticket_id" "$role" "$attempt" "$tokens" "$role: $verdict (exit $status)" "$(tail -n 20 <<< "$output")"
+      done
     done
-
     rm -rf "$eval_tmp_dir"
-
-    local tester_passed=false reviewer_passed=false polisher_passed=true
-    if printf '%s\n' "$test_output" | grep -q "TEST_VERDICT: PASSED"; then
-      tester_passed=true
-      FROM_AGENT="tester" TO_AGENT="merger" DURATION_SEC="$test_elapsed" VERDICT="PASSED" \
-        write_runtime_state "$ticket_id" "tester" "$attempt" "$test_tokens" "Smart Tester passed" "$test_tail"
-    else
-      FROM_AGENT="tester" TO_AGENT="implementer" DURATION_SEC="$test_elapsed" VERDICT="FAILED" \
-        write_runtime_state "$ticket_id" "tester" "$attempt" "$test_tokens" "Smart Tester reported failure" "$test_tail"
-    fi
-
-    if [[ "$run_ui_polisher" == "true" ]]; then
-      polisher_passed=false
-      if printf '%s\n' "$polish_output" | grep -q "POLISH_VERDICT: APPROVED"; then
-        polisher_passed=true
-        FROM_AGENT="ui-polisher" TO_AGENT="merger" DURATION_SEC="$polish_elapsed" VERDICT="APPROVED" \
-          write_runtime_state "$ticket_id" "ui-polisher" "$attempt" "$polish_tokens" "UI Polisher approved visual craft" "$polish_tail"
-      else
-        FROM_AGENT="ui-polisher" TO_AGENT="implementer" DURATION_SEC="$polish_elapsed" VERDICT="POLISH_REQUIRED" \
-          write_runtime_state "$ticket_id" "ui-polisher" "$attempt" "$polish_tokens" "UI Polisher requested visual polish fixes" "$polish_tail"
-      fi
-    fi
-
-    if printf '%s\n' "$review_output" | grep -q "REVIEW_DECISION: APPROVED"; then
-      reviewer_passed=true
-      FROM_AGENT="reviewer" TO_AGENT="merger" DURATION_SEC="$rev_elapsed" VERDICT="APPROVED" \
-        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$rev_tokens" "Reviewer approved changes" "$review_tail"
-    else
-      FROM_AGENT="reviewer" TO_AGENT="implementer" DURATION_SEC="$rev_elapsed" VERDICT="CHANGES_REQUESTED" \
-        write_runtime_state "$ticket_id" "reviewer" "$attempt" "$rev_tokens" "Reviewer requested changes" "$review_tail"
-    fi
-
-    LAST_CONTEXT_TOKENS="$test_tokens"
-    if (( breaker_peak > LAST_CONTEXT_TOKENS )); then
-      LAST_CONTEXT_TOKENS="$breaker_peak"
-    fi
-    if [[ "${rev_tokens:-0}" -gt "${LAST_CONTEXT_TOKENS:-0}" ]]; then
-      LAST_CONTEXT_TOKENS="$rev_tokens"
-    fi
-    if [[ "${polish_tokens:-0}" -gt "${LAST_CONTEXT_TOKENS:-0}" ]]; then
-      LAST_CONTEXT_TOKENS="$polish_tokens"
-    fi
     printf '%s\n' "$LAST_CONTEXT_TOKENS" > "$tokens_file"
-
-    if [[ -z "$breaker_feedback" && "$tester_passed" == "true" && "$polisher_passed" == "true" && "$reviewer_passed" == "true" ]]; then
+    candidate_matches "$wt_dir" "$ticket_id" "$candidate" || return 1
+    if [[ -z "$feedback" ]]; then
+      printf '%s\n' "$candidate" > "$RUNTIME_DIR/.$ticket_id.approved"
       approved=true
       break
-    fi
-
-    feedback="$breaker_feedback"
-    if [[ "$tester_passed" != "true" ]]; then
-      feedback+="=== TESTER FEEDBACK ===
-$test_output
-
-"
-    fi
-    if [[ "$run_ui_polisher" == "true" && "$polisher_passed" != "true" ]]; then
-      feedback+="=== UI POLISHER FEEDBACK ===
-$polish_output
-
-"
-    fi
-    if [[ "$reviewer_passed" != "true" ]]; then
-      feedback+="=== REVIEWER FEEDBACK ===
-$review_output
-
-"
     fi
     attempt=$((attempt + 1))
   done
@@ -754,6 +685,10 @@ $review_output
   return 0
 }
 
+integration_clean() {
+  git -C "$REPO_ROOT" diff --quiet HEAD -- . ':(exclude).agents/tickets/*.md'
+}
+
 merge_and_teardown_ticket() {
   local ticket_id="$1"
   local ticket_file="$TICKETS_DIR/${ticket_id}.md"
@@ -764,13 +699,22 @@ merge_and_teardown_ticket() {
   FROM_AGENT="reviewer" TO_AGENT="merger" DURATION_SEC=0 VERDICT="STARTED" \
     write_runtime_state "$ticket_id" "merger" 1 "$LAST_CONTEXT_TOKENS" "Merging $branch_name into $BASE_BRANCH ($MERGE_PROVIDER / $MERGE_MODEL)" ""
 
-  echo "--> [$ticket_id] Merging '$branch_name' into '$BASE_BRANCH' ($MERGE_PROVIDER / $MERGE_MODEL)..."
-  local merge_prompt
-  merge_prompt="$(cat <<EOF
-You are the Merger Agent (see .agents/agents/merger.md).
-Merge branch '$branch_name' into '$BASE_BRANCH', resolve any conflicts cleanly while preserving both vertical slices, and run ./.agents/scripts/verify.sh --full to confirm the integrated branch is green.
-EOF
-)"
+  local candidate base wt_dir action merge_prompt
+  candidate="$(cat "$RUNTIME_DIR/.$ticket_id.approved")"
+  base="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  wt_dir="$REPO_ROOT/.worktrees/wt-$ticket_id"
+  candidate_matches "$wt_dir" "$ticket_id" "$candidate" || return 1
+  [[ "$(git -C "$REPO_ROOT" branch --show-current)" == "$BASE_BRANCH" ]] || return 1
+  integration_clean || { echo "Uncommitted changes in base checkout" >&2; return 1; }
+  if [[ "$MERGE_STRATEGY" == pr ]]; then
+    command -v gh >/dev/null || { echo "gh is required to verify an open PR" >&2; return 1; }
+    action="Open or update a draft PR for $branch_name at $candidate targeting $BASE_BRANCH. Never merge it or change the base branch."
+  else
+    action="Merge $branch_name at $candidate into $BASE_BRANCH with git merge --no-ff. Resolve any conflicts without modifying the feature branch."
+  fi
+  merge_prompt="You are the Merger Agent (see .agents/agents/merger.md).
+$action
+AFK mode: leave ticket status, full verification, evidence and all cleanup to the orchestrator. Keep the worktree and branch intact."
   local merge_start merge_elapsed
   merge_start="$(date +%s)"
   if ! run_agent_in_dir "$REPO_ROOT" "$MERGE_PROVIDER" "$MERGE_MODEL" "$merge_prompt" "merger" "$tokens_file"; then
@@ -783,19 +727,47 @@ EOF
   merge_elapsed=$(( $(date +%s) - merge_start ))
   read_tokens_file "$tokens_file"
 
-  if [[ -f "$ticket_file" ]]; then
-    sed -i -E 's/^status:\s*.*/status: done/' "$ticket_file" || true
-    git add "$ticket_file" && git commit -m "chore(tickets): mark $ticket_id as done" -m "Ticket: $ticket_id" || true
+  local merged_sha pr
+  candidate_matches "$wt_dir" "$ticket_id" "$candidate" || return 1
+  merged_sha="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  [[ "$(git -C "$REPO_ROOT" branch --show-current)" == "$BASE_BRANCH" ]] || return 1
+  if [[ "$MERGE_STRATEGY" == pr ]]; then
+    [[ "$merged_sha" == "$base" ]] || return 1
+    pr="$(cd "$REPO_ROOT" && gh pr view "$branch_name" --json headRefOid,baseRefName,state,url |
+      jq -er --arg sha "$candidate" --arg base "$BASE_BRANCH" 'select(.state == "OPEN" and .headRefOid == $sha and .baseRefName == $base) | .url | select(length>0)')" || return 1
+    if [[ -f "$ticket_file" ]]; then
+      sed -i -E 's/^status:[[:space:]]*.*/status: in-review/' "$ticket_file"
+    fi
+    FROM_AGENT="merger" TO_AGENT="in-review" DURATION_SEC="$merge_elapsed" VERDICT="PR_OPEN"       write_runtime_state "$ticket_id" "in-review" 1 "$LAST_CONTEXT_TOKENS" "PR awaiting review: $pr" ""
+    echo "[$ticket_id] PR awaiting review: $pr"
+    return 0
   fi
 
-  local merged_sha
-  merged_sha="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
+  if [[ "$base" == "$merged_sha" ]] ||
+     ! git -C "$REPO_ROOT" merge-base --is-ancestor "$candidate" "$merged_sha" ||
+     ! git -C "$REPO_ROOT" merge-base --is-ancestor "$base" "$merged_sha" ||
+     ! integration_clean ||
+     ! (cd "$REPO_ROOT" && ./.agents/scripts/verify.sh --full) ||
+     ! integration_clean ||
+     [[ "$(git -C "$REPO_ROOT" rev-parse HEAD)" != "$merged_sha" ||
+        "$(git -C "$REPO_ROOT" branch --show-current)" != "$BASE_BRANCH" ]] ||
+     ! candidate_matches "$wt_dir" "$ticket_id" "$candidate"; then
+    FROM_AGENT="merger" TO_AGENT="failed" DURATION_SEC="$merge_elapsed" VERDICT="FAILED"       write_runtime_state "$ticket_id" "failed" 1 "$LAST_CONTEXT_TOKENS" "Merge ancestry or full verification failed; retained worktree" ""
+    return 1
+  fi
+
   write_evidence_proof "$ticket_id" "$merged_sha" "verify.sh --full passed"
+  if [[ -f "$ticket_file" ]]; then
+    sed -i -E 's/^status:[[:space:]]*.*/status: done/' "$ticket_file"
+    if git -C "$REPO_ROOT" ls-files --error-unmatch "$ticket_file" >/dev/null 2>&1; then
+      git -C "$REPO_ROOT" commit --only -m "chore(tickets): mark $ticket_id as done" -m "Ticket: $ticket_id" -- "$ticket_file"
+    fi
+  fi
 
   "$REPO_ROOT/.agents/scripts/worktree-down.sh" "$ticket_id" "true"
   FROM_AGENT="merger" TO_AGENT="done" DURATION_SEC="$merge_elapsed" VERDICT="MERGED" \
     write_runtime_state "$ticket_id" "done" 1 "$LAST_CONTEXT_TOKENS" "Merged into $BASE_BRANCH and sandbox destroyed" ""
-  rm -f "$tokens_file"
+  rm -f "$tokens_file" "$RUNTIME_DIR/.$ticket_id.approved"
   echo "🎉 [$ticket_id] Merged and sandbox destroyed!"
 }
 
