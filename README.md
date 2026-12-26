@@ -1,5 +1,7 @@
 # agents-workflow · Git worktrees and Docker sandboxes for AI coding agents
 
+[Setup guide for parallel coding agents · Інструкція](https://latkonazar.github.io/agents-workflow/)
+
 Run coding agents in parallel on separate tasks in the same repository. Each task gets its own Git worktree and Docker sandbox. The installer adds skills for planning, test-driven development and code review to **Claude Code, OpenAI Codex, Gemini CLI, Cursor and Devin CLI**.
 
 Запускай кілька ШІ-агентів паралельно в одному репозиторії. Кожна задача отримує окремий Git worktree та ізольоване середовище Docker. Вибери один або кілька клієнтів, щоб встановити скіли для планування, розробки через тести й перевірки коду.
